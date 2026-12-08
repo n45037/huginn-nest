@@ -141,9 +141,6 @@ func New(cfg Config) (*Hub, error) {
 	if cfg.ConnectionRatePerMinute < 0 {
 		return nil, errors.New("gateway: connection rate limit must not be negative")
 	}
-	if cfg.ConnectionRatePerMinute == 0 {
-		cfg.ConnectionRatePerMinute = 60
-	}
 	if cfg.ResumeHistory <= 0 {
 		cfg.ResumeHistory = defaultResumeHistory
 	}
