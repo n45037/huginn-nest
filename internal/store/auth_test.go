@@ -297,7 +297,7 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	oldHash := []byte("old-hash")
 	createTestSession(t, st, user, familyID, "rtk_01ARZ3NDEKTSV4RRFFQ69G5FAV", oldHash, authTestNow.Add(24*time.Hour))
 
-	got, err := st.RotateRefreshToken(ctx, RotateRefreshTokenParams{
+	rotation, err := st.RotateRefreshToken(ctx, RotateRefreshTokenParams{
 		OldHash:      oldHash,
 		NewID:        "rtk_01ARZ3NDEKTSV4RRFFQ69G5FAW",
 		NewHash:      []byte("new-hash"),
@@ -307,8 +307,8 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RotateRefreshToken: %v", err)
 	}
-	if got.ID != user.ID {
-		t.Fatalf("rotated user = %q, want %q", got.ID, user.ID)
+	if rotation.User.ID != user.ID || rotation.FamilyID != familyID {
+		t.Fatalf("rotation = %+v", rotation)
 	}
 
 	// The rotated-away token is now a reuse attempt and revokes the family.

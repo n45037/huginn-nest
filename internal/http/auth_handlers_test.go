@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,6 +57,11 @@ type authTestEnv struct {
 
 func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
 	t.Helper()
+	return newAuthTestEnvWithConfig(t, open, nil)
+}
+
+func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)) *authTestEnv {
+	t.Helper()
 	ctx := context.Background()
 	nestID := testNestID
 
@@ -83,7 +89,7 @@ func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
 	}
 
 	clock := &authTestClock{now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)}
-	service, err := auth.New(auth.Config{
+	authConfig := auth.Config{
 		NestID:           nestID,
 		RegistrationOpen: open,
 		AccessTokenTTL:   15 * time.Minute,
@@ -93,7 +99,11 @@ func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
 		Store:            st,
 		Now:              clock.Now,
 		Logger:           slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
+	}
+	if mutate != nil {
+		mutate(&authConfig)
+	}
+	service, err := auth.New(authConfig)
 	if err != nil {
 		t.Fatalf("auth.New: %v", err)
 	}
@@ -399,5 +409,217 @@ func TestAuthMalformedJSON(t *testing.T) {
 	body := decodeBody[errorEnvelope](t, resp)
 	if body.Error.Code != "invalid_request" {
 		t.Errorf("error code = %q", body.Error.Code)
+	}
+}
+
+func getWithBearer(t *testing.T, app *fiber.App, path, token string) *http.Response {
+	t.Helper()
+	req := httptest.NewRequest("GET", path, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("request %s: %v", path, err)
+	}
+	t.Cleanup(func() {
+		_ = resp.Body.Close()
+	})
+	return resp
+}
+
+func TestCurrentUserHTTP(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+	pair := env.register(t, "ada")
+
+	resp := getWithBearer(t, env.app, "/api/v1/users/@me", pair.AccessToken)
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("status = %d, body = %s", resp.StatusCode, readAll(t, resp))
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("cache-control = %q", got)
+	}
+	profile := decodeBody[userProfileResponse](t, resp)
+	if profile.ID != pair.User.ID || profile.Username != "ada" || profile.DisplayName != "Test User" {
+		t.Fatalf("profile = %+v", profile)
+	}
+	if _, err := time.Parse("2006-01-02T15:04:05.000Z", profile.CreatedAt); err != nil {
+		t.Errorf("created_at = %q: %v", profile.CreatedAt, err)
+	}
+}
+
+func TestCurrentUserRequiresBearer(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+
+	for _, tt := range []struct {
+		name   string
+		header string
+	}{
+		{name: "missing", header: ""},
+		{name: "wrong scheme", header: "Basic abc"},
+		{name: "empty bearer", header: "Bearer "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/api/v1/users/@me", nil)
+			if tt.header != "" {
+				req.Header.Set("Authorization", tt.header)
+			}
+			resp, err := env.app.Test(req)
+			if err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			defer func() {
+				_ = resp.Body.Close()
+			}()
+			if resp.StatusCode != fiber.StatusUnauthorized {
+				t.Fatalf("status = %d", resp.StatusCode)
+			}
+			body := decodeBody[errorEnvelope](t, resp)
+			if body.Error.Code != "unauthorized" {
+				t.Errorf("error code = %q", body.Error.Code)
+			}
+		})
+	}
+}
+
+func TestAuthRefreshAndReuseHTTP(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+	pair := env.register(t, "ada")
+
+	resp := postJSON(t, env.app, "/api/v1/auth/refresh", map[string]string{"refresh_token": pair.RefreshToken})
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("refresh status = %d, body = %s", resp.StatusCode, readAll(t, resp))
+	}
+	rotated := decodeBody[tokenPairResponse](t, resp)
+	if rotated.RefreshToken == pair.RefreshToken {
+		t.Fatal("refresh token did not rotate")
+	}
+	if got := getWithBearer(t, env.app, "/api/v1/users/@me", rotated.AccessToken); got.StatusCode != fiber.StatusOK {
+		t.Fatalf("rotated access status = %d", got.StatusCode)
+	}
+
+	// Reusing the old token revokes the family.
+	resp = postJSON(t, env.app, "/api/v1/auth/refresh", map[string]string{"refresh_token": pair.RefreshToken})
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("reuse status = %d", resp.StatusCode)
+	}
+	body := decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "token_revoked" {
+		t.Errorf("reuse error code = %q", body.Error.Code)
+	}
+
+	resp = getWithBearer(t, env.app, "/api/v1/users/@me", rotated.AccessToken)
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("family access status = %d", resp.StatusCode)
+	}
+	body = decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "token_revoked" {
+		t.Errorf("family access error code = %q", body.Error.Code)
+	}
+}
+
+func TestAuthLogoutHTTP(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+	pair := env.register(t, "ada")
+
+	resp := postJSON(t, env.app, "/api/v1/auth/logout", map[string]string{"refresh_token": pair.RefreshToken})
+	if resp.StatusCode != fiber.StatusNoContent {
+		t.Fatalf("logout status = %d", resp.StatusCode)
+	}
+	resp = postJSON(t, env.app, "/api/v1/auth/logout", map[string]string{"refresh_token": pair.RefreshToken})
+	if resp.StatusCode != fiber.StatusNoContent {
+		t.Fatalf("second logout status = %d", resp.StatusCode)
+	}
+	resp = postJSON(t, env.app, "/api/v1/auth/logout", map[string]string{"refresh_token": strings.Repeat("a", 43)})
+	if resp.StatusCode != fiber.StatusNoContent {
+		t.Fatalf("unknown logout status = %d", resp.StatusCode)
+	}
+
+	resp = postJSON(t, env.app, "/api/v1/auth/refresh", map[string]string{"refresh_token": pair.RefreshToken})
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("refresh after logout status = %d", resp.StatusCode)
+	}
+	body := decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "token_revoked" {
+		t.Errorf("refresh after logout code = %q", body.Error.Code)
+	}
+
+	resp = postJSON(t, env.app, "/api/v1/auth/logout", map[string]string{"refresh_token": "short"})
+	if resp.StatusCode != fiber.StatusBadRequest {
+		t.Fatalf("short token status = %d", resp.StatusCode)
+	}
+}
+
+func TestAuthExpiredAccessHTTP(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+	pair := env.register(t, "ada")
+	env.clock.now = env.clock.now.Add(16 * time.Minute)
+
+	resp := getWithBearer(t, env.app, "/api/v1/users/@me", pair.AccessToken)
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	body := decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "token_expired" {
+		t.Errorf("error code = %q", body.Error.Code)
+	}
+}
+
+func TestAuthBannedHTTP(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+	pair := env.register(t, "ada")
+	until := env.clock.now.Add(24 * time.Hour)
+	if err := env.store.SetUserBannedUntil(context.Background(), pair.User.ID, &until, env.clock.now); err != nil {
+		t.Fatalf("SetUserBannedUntil: %v", err)
+	}
+
+	resp := getWithBearer(t, env.app, "/api/v1/users/@me", pair.AccessToken)
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("me status = %d", resp.StatusCode)
+	}
+	body := decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "forbidden" {
+		t.Errorf("me error code = %q", body.Error.Code)
+	}
+
+	resp = postJSON(t, env.app, "/api/v1/auth/refresh", map[string]string{"refresh_token": pair.RefreshToken})
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("refresh status = %d", resp.StatusCode)
+	}
+	body = decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "forbidden" {
+		t.Errorf("refresh error code = %q", body.Error.Code)
+	}
+}
+
+func TestAuthRateLimitHTTP(t *testing.T) {
+	env := newAuthTestEnvWithConfig(t, true, func(cfg *auth.Config) {
+		cfg.RateLimitPerMinute = 2
+	})
+
+	for i := 0; i < 2; i++ {
+		resp := postJSON(t, env.app, "/api/v1/auth/challenge", map[string]string{"public_key": env.public})
+		if resp.StatusCode != fiber.StatusOK {
+			t.Fatalf("challenge %d status = %d", i, resp.StatusCode)
+		}
+	}
+
+	resp := postJSON(t, env.app, "/api/v1/auth/challenge", map[string]string{"public_key": env.public})
+	if resp.StatusCode != fiber.StatusTooManyRequests {
+		t.Fatalf("rate limit status = %d", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Retry-After"); got == "" {
+		t.Error("Retry-After is missing")
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("cache-control = %q", got)
+	}
+	body := decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "rate_limited" {
+		t.Errorf("error code = %q", body.Error.Code)
+	}
+	details, ok := body.Error.Details.(map[string]any)
+	if !ok || details["retry_after"] == nil {
+		t.Fatalf("details = %#v", body.Error.Details)
 	}
 }

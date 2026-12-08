@@ -53,7 +53,7 @@ type Store interface {
 	RegisterUser(ctx context.Context, input store.NewUser) (store.User, error)
 	UserByPublicKey(ctx context.Context, publicKey string) (store.User, error)
 	CreateAuthSession(ctx context.Context, family store.TokenFamily, token store.RefreshToken) error
-	RotateRefreshToken(ctx context.Context, input store.RotateRefreshTokenParams) (store.User, error)
+	RotateRefreshToken(ctx context.Context, input store.RotateRefreshTokenParams) (store.RefreshRotation, error)
 	RevokeRefreshToken(ctx context.Context, tokenHash []byte, now time.Time) error
 	AuthPrincipal(ctx context.Context, userID, familyID string, now time.Time) (store.User, error)
 	InsertAuthAudit(ctx context.Context, entry store.AuthAudit) error
@@ -180,14 +180,16 @@ func New(cfg Config) (*Service, error) {
 
 // Challenge issues a 32-byte single-use challenge bound to the public key and
 // nest.
-func (s *Service) Challenge(ctx context.Context, publicKey string, source string) (Challenge, error) {
+func (s *Service) Challenge(ctx context.Context, publicKey, source, requestID string) (Challenge, error) {
 	if _, err := decodePublicKey(publicKey); err != nil {
 		return Challenge{}, invalidField("public_key", "must be a raw 32-byte base64url Ed25519 public key")
 	}
 	if err := s.allow(source, "challenge", s.rateLimitPerMinute, time.Minute); err != nil {
+		s.audit(ctx, requestID, "challenge", "failure", "", "rate_limited")
 		return Challenge{}, err
 	}
 	if err := s.allowKey(publicKey, "challenge", s.rateLimitPerMinute, time.Minute); err != nil {
+		s.audit(ctx, requestID, "challenge", "failure", "", "rate_limited")
 		return Challenge{}, err
 	}
 
@@ -211,6 +213,7 @@ func (s *Service) Challenge(ctx context.Context, publicKey string, source string
 	if err := s.store.PruneAuthChallenges(ctx, now.Add(-time.Hour)); err != nil {
 		s.logger.Warn("prune auth challenges failed", "error", err)
 	}
+	s.audit(ctx, requestID, "challenge", "success", "", "")
 
 	return Challenge{NestID: s.nestID, Challenge: value, ExpiresAt: expires}, nil
 }
@@ -237,12 +240,15 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 		return TokenPair{}, err
 	}
 	if !s.registrationOpen {
+		s.audit(ctx, requestID, "register", "failure", "", "registration_closed")
 		return TokenPair{}, registrationClosed()
 	}
 	if err := s.allow(source, "register", s.registrationLimitPerHour, time.Hour); err != nil {
+		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
 		return TokenPair{}, err
 	}
 	if err := s.allowKey(input.PublicKey, "register", s.registrationLimitPerHour, time.Hour); err != nil {
+		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
 		return TokenPair{}, err
 	}
 	if !ed25519.Verify(publicKey, canonicalAuthBytes(s.nestID, input.Challenge), signature) {
@@ -291,9 +297,11 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput, source, request
 		return TokenPair{}, invalidField("signature", "must be a raw 64-byte base64url Ed25519 signature")
 	}
 	if err := s.allow(source, "verify", s.rateLimitPerMinute, time.Minute); err != nil {
+		s.audit(ctx, requestID, "verify", "failure", "", "rate_limited")
 		return TokenPair{}, err
 	}
 	if err := s.allowKey(input.PublicKey, "verify", s.rateLimitPerMinute, time.Minute); err != nil {
+		s.audit(ctx, requestID, "verify", "failure", "", "rate_limited")
 		return TokenPair{}, err
 	}
 	if !ed25519.Verify(publicKey, canonicalAuthBytes(s.nestID, input.Challenge), signature) {
@@ -360,11 +368,80 @@ func (s *Service) Authenticate(ctx context.Context, authorization, requestID str
 	return Principal{User: user, FamilyID: claims.Family}, nil
 }
 
-func (s *Service) issueSession(ctx context.Context, user store.User) (TokenPair, error) {
+// Refresh rotates a refresh token and issues a new token pair. Reuse of a
+// rotated token revokes the whole family.
+func (s *Service) Refresh(ctx context.Context, refreshToken, source, requestID string) (TokenPair, error) {
+	if len(refreshToken) < 16 || len(refreshToken) > maxTokenLength {
+		s.audit(ctx, requestID, "refresh", "failure", "", "invalid_token")
+		return TokenPair{}, invalidField("refresh_token", "must be 16-4096 characters")
+	}
+	if err := s.allow(source, "refresh", s.rateLimitPerMinute, time.Minute); err != nil {
+		s.audit(ctx, requestID, "refresh", "failure", "", "rate_limited")
+		return TokenPair{}, err
+	}
+
 	now := s.now().UTC().Truncate(time.Millisecond)
-	accessExpiry := time.Unix(now.Add(s.accessTTL).Unix(), 0).UTC()
+	refreshID, err := id.New("rtk")
+	if err != nil {
+		return TokenPair{}, withCause(ErrInternal, err)
+	}
+	replacement, err := randomToken(refreshBytes)
+	if err != nil {
+		return TokenPair{}, withCause(ErrInternal, err)
+	}
 	refreshExpiry := now.Add(s.refreshTTL).Truncate(time.Millisecond)
 
+	rotation, err := s.store.RotateRefreshToken(ctx, store.RotateRefreshTokenParams{
+		OldHash:      hashToken(refreshToken),
+		NewID:        refreshID,
+		NewHash:      hashToken(replacement),
+		NewExpiresAt: refreshExpiry,
+		Now:          now,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrTokenRevoked):
+			s.audit(ctx, requestID, "refresh", "failure", "", "token_revoked_or_reused")
+			return TokenPair{}, ErrTokenRevoked
+		case errors.Is(err, store.ErrTokenExpired):
+			s.audit(ctx, requestID, "refresh", "failure", "", "token_expired")
+			return TokenPair{}, ErrTokenExpired
+		case errors.Is(err, store.ErrBanned):
+			s.audit(ctx, requestID, "refresh", "failure", "", "banned")
+			return TokenPair{}, ErrForbidden
+		default:
+			return TokenPair{}, withCause(ErrInternal, err)
+		}
+	}
+
+	pair, err := s.buildPair(rotation.User, rotation.FamilyID, replacement, refreshExpiry, now)
+	if err != nil {
+		s.audit(ctx, requestID, "refresh", "failure", rotation.User.ID, "token_issue_failed")
+		return TokenPair{}, err
+	}
+	s.audit(ctx, requestID, "refresh", "success", rotation.User.ID, "")
+	return pair, nil
+}
+
+// Logout revokes the presented refresh token. It is idempotent for any
+// well-formed token, including unknown or already-revoked tokens.
+func (s *Service) Logout(ctx context.Context, refreshToken, source, requestID string) error {
+	if len(refreshToken) < 16 || len(refreshToken) > maxTokenLength {
+		return invalidField("refresh_token", "must be 16-4096 characters")
+	}
+	if err := s.allow(source, "logout", s.rateLimitPerMinute, time.Minute); err != nil {
+		s.audit(ctx, requestID, "logout", "failure", "", "rate_limited")
+		return err
+	}
+	if err := s.store.RevokeRefreshToken(ctx, hashToken(refreshToken), s.now().UTC()); err != nil {
+		return withCause(ErrInternal, err)
+	}
+	s.audit(ctx, requestID, "logout", "success", "", "")
+	return nil
+}
+
+func (s *Service) issueSession(ctx context.Context, user store.User) (TokenPair, error) {
+	now := s.now().UTC().Truncate(time.Millisecond)
 	familyID, err := id.New("fam")
 	if err != nil {
 		return TokenPair{}, withCause(ErrInternal, err)
@@ -377,17 +454,7 @@ func (s *Service) issueSession(ctx context.Context, user store.User) (TokenPair,
 	if err != nil {
 		return TokenPair{}, withCause(ErrInternal, err)
 	}
-
-	accessToken, err := signAccessToken(s.key, accessClaims{
-		Issuer:    s.nestID,
-		Subject:   user.ID,
-		Family:    familyID,
-		IssuedAt:  now.Unix(),
-		ExpiresAt: accessExpiry.Unix(),
-	})
-	if err != nil {
-		return TokenPair{}, withCause(ErrInternal, err)
-	}
+	refreshExpiry := now.Add(s.refreshTTL).Truncate(time.Millisecond)
 
 	if err := s.store.CreateAuthSession(ctx, store.TokenFamily{
 		ID:        familyID,
@@ -401,6 +468,22 @@ func (s *Service) issueSession(ctx context.Context, user store.User) (TokenPair,
 		CreatedAt: now,
 		ExpiresAt: refreshExpiry,
 	}); err != nil {
+		return TokenPair{}, withCause(ErrInternal, err)
+	}
+
+	return s.buildPair(user, familyID, refreshToken, refreshExpiry, now)
+}
+
+func (s *Service) buildPair(user store.User, familyID, refreshToken string, refreshExpiry, now time.Time) (TokenPair, error) {
+	accessExpiry := time.Unix(now.Add(s.accessTTL).Unix(), 0).UTC()
+	accessToken, err := signAccessToken(s.key, accessClaims{
+		Issuer:    s.nestID,
+		Subject:   user.ID,
+		Family:    familyID,
+		IssuedAt:  now.Unix(),
+		ExpiresAt: accessExpiry.Unix(),
+	})
+	if err != nil {
 		return TokenPair{}, withCause(ErrInternal, err)
 	}
 

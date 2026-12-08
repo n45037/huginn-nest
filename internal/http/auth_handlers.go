@@ -53,6 +53,22 @@ type verifyRequest struct {
 	Signature string `json:"signature"`
 }
 
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+type logoutRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+type userProfileResponse struct {
+	ID          string  `json:"id"`
+	Username    string  `json:"username"`
+	DisplayName string  `json:"display_name"`
+	AvatarURL   *string `json:"avatar_url"`
+	CreatedAt   string  `json:"created_at"`
+}
+
 type userSummaryResponse struct {
 	ID          string  `json:"id"`
 	DisplayName string  `json:"display_name"`
@@ -98,7 +114,7 @@ func (s *server) authChallenge(c fiber.Ctx) error {
 		)
 	}
 
-	result, err := s.auth.Challenge(c.Context(), request.PublicKey, c.IP())
+	result, err := s.auth.Challenge(c.Context(), request.PublicKey, c.IP(), requestid.FromContext(c))
 	if err != nil {
 		return s.writeAuthError(c, err)
 	}
@@ -154,6 +170,68 @@ func (s *server) authVerify(c fiber.Ctx) error {
 		return s.writeAuthError(c, err)
 	}
 	return c.JSON(tokenPair(pair))
+}
+
+func (s *server) authRefresh(c fiber.Ctx) error {
+	var request refreshRequest
+	if err := c.Bind().Body(&request); err != nil {
+		return writeAPIError(c,
+			fiber.StatusBadRequest,
+			"invalid_request",
+			"The request body is invalid.",
+			nil,
+		)
+	}
+
+	pair, err := s.auth.Refresh(c.Context(), request.RefreshToken, c.IP(), requestid.FromContext(c))
+	if err != nil {
+		return s.writeAuthError(c, err)
+	}
+	return c.JSON(tokenPair(pair))
+}
+
+func (s *server) authLogout(c fiber.Ctx) error {
+	var request logoutRequest
+	if err := c.Bind().Body(&request); err != nil {
+		return writeAPIError(c,
+			fiber.StatusBadRequest,
+			"invalid_request",
+			"The request body is invalid.",
+			nil,
+		)
+	}
+
+	if err := s.auth.Logout(c.Context(), request.RefreshToken, c.IP(), requestid.FromContext(c)); err != nil {
+		return s.writeAuthError(c, err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+type principalContextKey struct{}
+
+func (s *server) requireAuth(c fiber.Ctx) error {
+	principal, err := s.auth.Authenticate(c.Context(), c.Get(fiber.HeaderAuthorization), requestid.FromContext(c))
+	if err != nil {
+		return s.writeAuthError(c, err)
+	}
+	c.Locals(principalContextKey{}, principal)
+	return c.Next()
+}
+
+func currentPrincipal(c fiber.Ctx) auth.Principal {
+	principal, _ := c.Locals(principalContextKey{}).(auth.Principal)
+	return principal
+}
+
+func (s *server) currentUser(c fiber.Ctx) error {
+	principal := currentPrincipal(c)
+	return c.JSON(userProfileResponse{
+		ID:          principal.User.ID,
+		Username:    principal.User.Username,
+		DisplayName: principal.User.DisplayName,
+		AvatarURL:   principal.User.AvatarURL,
+		CreatedAt:   protocol.FormatTimestamp(principal.User.CreatedAt),
+	})
 }
 
 func (s *server) writeAuthError(c fiber.Ctx, err error) error {

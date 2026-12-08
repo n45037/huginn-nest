@@ -114,7 +114,7 @@ func bytesOf(value byte) []byte {
 
 func (e *testEnv) challenge(t *testing.T, public string) Challenge {
 	t.Helper()
-	result, err := e.service.Challenge(context.Background(), public, "192.0.2.10")
+	result, err := e.service.Challenge(context.Background(), public, "192.0.2.10", "req-challenge")
 	if err != nil {
 		t.Fatalf("Challenge: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestInvalidSignatureAndInput(t *testing.T) {
 		t.Fatalf("bad signature error = %v", err)
 	}
 
-	_, err = env.service.Challenge(context.Background(), "not-a-key", "192.0.2.11")
+	_, err = env.service.Challenge(context.Background(), "not-a-key", "192.0.2.11", "req-bad-key")
 	if !IsCode(err, "invalid_request") {
 		t.Fatalf("bad key error = %v", err)
 	}
@@ -342,10 +342,12 @@ func TestAccessTokenExpiryAndTamper(t *testing.T) {
 	}
 
 	env.clock.now = testNow
-	tampered := pair.AccessToken[:len(pair.AccessToken)-1] + "A"
-	if pair.AccessToken[len(pair.AccessToken)-1] == 'A' {
-		tampered = pair.AccessToken[:len(pair.AccessToken)-1] + "B"
+	parts := strings.Split(pair.AccessToken, ".")
+	if len(parts) != 3 || parts[1] == "" {
+		t.Fatalf("access token is not a JWT: %q", pair.AccessToken)
 	}
+	parts[1] = "x" + parts[1][1:]
+	tampered := strings.Join(parts, ".")
 	_, err = env.service.Authenticate(context.Background(), "Bearer "+tampered, "req-tamper")
 	if !IsCode(err, "unauthorized") {
 		t.Fatalf("tampered token error = %v", err)
@@ -380,6 +382,93 @@ func TestBannedUserCannotVerify(t *testing.T) {
 	}
 }
 
+func TestRefreshRotatesAndReuseRevokesFamily(t *testing.T) {
+	env := newTestEnv(t, true, nil)
+	pair := env.register(t, env.public, "ada")
+
+	rotated, err := env.service.Refresh(context.Background(), pair.RefreshToken, "192.0.2.10", "req-refresh")
+	if err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if rotated.RefreshToken == pair.RefreshToken {
+		t.Fatal("refresh token was not rotated")
+	}
+	if _, err := env.service.Authenticate(context.Background(), "Bearer "+rotated.AccessToken, "req-auth"); err != nil {
+		t.Fatalf("rotated access token failed: %v", err)
+	}
+
+	_, err = env.service.Refresh(context.Background(), pair.RefreshToken, "192.0.2.10", "req-reuse")
+	if !IsCode(err, "token_revoked") {
+		t.Fatalf("reuse error = %v, want token_revoked", err)
+	}
+
+	// Reuse detection kills the whole family, including the newest pair.
+	_, err = env.service.Refresh(context.Background(), rotated.RefreshToken, "192.0.2.10", "req-new-refresh")
+	if !IsCode(err, "token_revoked") {
+		t.Fatalf("family refresh error = %v, want token_revoked", err)
+	}
+	_, err = env.service.Authenticate(context.Background(), "Bearer "+rotated.AccessToken, "req-auth-2")
+	if !IsCode(err, "token_revoked") {
+		t.Fatalf("family access error = %v, want token_revoked", err)
+	}
+}
+
+func TestRefreshExpiry(t *testing.T) {
+	env := newTestEnv(t, true, nil)
+	pair := env.register(t, env.public, "ada")
+	env.clock.now = env.clock.now.Add(31 * 24 * time.Hour)
+
+	_, err := env.service.Refresh(context.Background(), pair.RefreshToken, "192.0.2.10", "req-expired")
+	if !IsCode(err, "token_expired") {
+		t.Fatalf("error = %v, want token_expired", err)
+	}
+}
+
+func TestLogoutIsIdempotentAndRevokesFamilyOnReuse(t *testing.T) {
+	env := newTestEnv(t, true, nil)
+	pair := env.register(t, env.public, "ada")
+
+	if err := env.service.Logout(context.Background(), pair.RefreshToken, "192.0.2.10", "req-logout"); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if err := env.service.Logout(context.Background(), pair.RefreshToken, "192.0.2.10", "req-logout-2"); err != nil {
+		t.Fatalf("second Logout: %v", err)
+	}
+	if err := env.service.Logout(context.Background(), strings.Repeat("a", 43), "192.0.2.10", "req-logout-3"); err != nil {
+		t.Fatalf("unknown Logout: %v", err)
+	}
+	if err := env.service.Logout(context.Background(), "short", "192.0.2.10", "req-logout-4"); !IsCode(err, "invalid_request") {
+		t.Fatalf("short token error = %v", err)
+	}
+
+	_, err := env.service.Refresh(context.Background(), pair.RefreshToken, "192.0.2.10", "req-after-logout")
+	if !IsCode(err, "token_revoked") {
+		t.Fatalf("refresh after logout error = %v", err)
+	}
+}
+
+func TestBannedUserCannotAuthenticate(t *testing.T) {
+	env := newTestEnv(t, true, nil)
+	pair := env.register(t, env.public, "ada")
+	user, err := env.store.UserByPublicKey(context.Background(), env.public)
+	if err != nil {
+		t.Fatalf("UserByPublicKey: %v", err)
+	}
+	until := testNow.Add(24 * time.Hour)
+	if err := env.store.SetUserBannedUntil(context.Background(), user.ID, &until, testNow); err != nil {
+		t.Fatalf("SetUserBannedUntil: %v", err)
+	}
+
+	_, err = env.service.Authenticate(context.Background(), "Bearer "+pair.AccessToken, "req-banned")
+	if !IsCode(err, "forbidden") {
+		t.Fatalf("access error = %v, want forbidden", err)
+	}
+	_, err = env.service.Refresh(context.Background(), pair.RefreshToken, "192.0.2.10", "req-banned-refresh")
+	if !IsCode(err, "forbidden") {
+		t.Fatalf("refresh error = %v, want forbidden", err)
+	}
+}
+
 func TestRateLimit(t *testing.T) {
 	env := newTestEnv(t, true, func(cfg *Config) {
 		cfg.RateLimitPerMinute = 2
@@ -388,7 +477,7 @@ func TestRateLimit(t *testing.T) {
 
 	env.challenge(t, env.public)
 	env.challenge(t, env.public)
-	_, err := env.service.Challenge(context.Background(), env.public, "192.0.2.10")
+	_, err := env.service.Challenge(context.Background(), env.public, "192.0.2.10", "req-challenge")
 	if !IsCode(err, "rate_limited") {
 		t.Fatalf("error = %v, want rate_limited", err)
 	}

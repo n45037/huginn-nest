@@ -148,6 +148,9 @@ func New(opts Options) *fiber.App {
 		app.Post("/api/v1/auth/challenge", noStore, requireJSON, s.authChallenge)
 		app.Post("/api/v1/auth/register", noStore, requireJSON, s.authRegister)
 		app.Post("/api/v1/auth/verify", noStore, requireJSON, s.authVerify)
+		app.Post("/api/v1/auth/refresh", noStore, requireJSON, s.authRefresh)
+		app.Post("/api/v1/auth/logout", noStore, requireJSON, s.authLogout)
+		app.Get("/api/v1/users/@me", noStore, s.requireAuth, s.currentUser)
 	}
 
 	return app

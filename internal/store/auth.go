@@ -109,6 +109,12 @@ type RotateRefreshTokenParams struct {
 	Now          time.Time
 }
 
+// RefreshRotation is the result of a successful rotation.
+type RefreshRotation struct {
+	User     User
+	FamilyID string
+}
+
 // AuthAudit is one authentication audit row. It never contains credentials or
 // source addresses.
 type AuthAudit struct {
@@ -317,10 +323,10 @@ func (s *Store) CreateAuthSession(ctx context.Context, family TokenFamily, token
 
 // RotateRefreshToken consumes a refresh token and inserts its replacement in
 // one transaction. Reusing a rotated token revokes the whole family.
-func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshTokenParams) (User, error) {
+func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshTokenParams) (RefreshRotation, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return User{}, fmt.Errorf("begin token rotation: %w", err)
+		return RefreshRotation{}, fmt.Errorf("begin token rotation: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -355,51 +361,51 @@ func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshToken
 		&createdAt, &updatedAt, &bannedUntil,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrTokenRevoked
+		return RefreshRotation{}, ErrTokenRevoked
 	}
 	if err != nil {
-		return User{}, fmt.Errorf("load refresh token: %w", err)
+		return RefreshRotation{}, fmt.Errorf("load refresh token: %w", err)
 	}
 
 	if familyRevoked.Valid {
-		return User{}, ErrTokenRevoked
+		return RefreshRotation{}, ErrTokenRevoked
 	}
 	if revokedAt.Valid {
 		if err := revokeFamilyTx(ctx, tx, familyID, input.Now, "refresh_reuse"); err != nil {
-			return User{}, err
+			return RefreshRotation{}, err
 		}
 		if err := tx.Commit(); err != nil {
-			return User{}, fmt.Errorf("commit reuse revocation: %w", err)
+			return RefreshRotation{}, fmt.Errorf("commit reuse revocation: %w", err)
 		}
-		return User{}, ErrTokenRevoked
+		return RefreshRotation{}, ErrTokenRevoked
 	}
 
 	expiry, err := protocol.ParseTimestamp(expiresAt)
 	if err != nil {
-		return User{}, fmt.Errorf("parse refresh expiry: %w", err)
+		return RefreshRotation{}, fmt.Errorf("parse refresh expiry: %w", err)
 	}
 	if !expiry.After(input.Now) {
-		return User{}, ErrTokenExpired
+		return RefreshRotation{}, ErrTokenExpired
 	}
 
 	user.AvatarURL = nullableStringValue(avatarURL)
 	user.CreatedAt, err = protocol.ParseTimestamp(createdAt)
 	if err != nil {
-		return User{}, fmt.Errorf("parse user created_at: %w", err)
+		return RefreshRotation{}, fmt.Errorf("parse user created_at: %w", err)
 	}
 	user.UpdatedAt, err = protocol.ParseTimestamp(updatedAt)
 	if err != nil {
-		return User{}, fmt.Errorf("parse user updated_at: %w", err)
+		return RefreshRotation{}, fmt.Errorf("parse user updated_at: %w", err)
 	}
 	if bannedUntil.Valid {
 		banned, err := protocol.ParseTimestamp(bannedUntil.String)
 		if err != nil {
-			return User{}, fmt.Errorf("parse banned_until: %w", err)
+			return RefreshRotation{}, fmt.Errorf("parse banned_until: %w", err)
 		}
 		user.BannedUntil = &banned
 	}
 	if user.Banned(input.Now) {
-		return User{}, ErrBanned
+		return RefreshRotation{}, ErrBanned
 	}
 
 	now := protocol.FormatTimestamp(input.Now)
@@ -409,20 +415,20 @@ func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshToken
 		WHERE id = ? AND revoked_at IS NULL
 	`, now, oldID)
 	if err != nil {
-		return User{}, fmt.Errorf("revoke rotated token: %w", err)
+		return RefreshRotation{}, fmt.Errorf("revoke rotated token: %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return User{}, fmt.Errorf("rotated rows affected: %w", err)
+		return RefreshRotation{}, fmt.Errorf("rotated rows affected: %w", err)
 	}
 	if affected != 1 {
 		if err := revokeFamilyTx(ctx, tx, familyID, input.Now, "refresh_reuse"); err != nil {
-			return User{}, err
+			return RefreshRotation{}, err
 		}
 		if err := tx.Commit(); err != nil {
-			return User{}, fmt.Errorf("commit race revocation: %w", err)
+			return RefreshRotation{}, fmt.Errorf("commit race revocation: %w", err)
 		}
-		return User{}, ErrTokenRevoked
+		return RefreshRotation{}, ErrTokenRevoked
 	}
 
 	if _, err := tx.ExecContext(ctx, `
@@ -437,19 +443,19 @@ func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshToken
 		protocol.FormatTimestamp(input.NewExpiresAt),
 		oldID,
 	); err != nil {
-		return User{}, fmt.Errorf("insert rotated token: %w", err)
+		return RefreshRotation{}, fmt.Errorf("insert rotated token: %w", err)
 	}
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE auth_token_families SET last_used_at = ? WHERE id = ?
 	`, now, familyID); err != nil {
-		return User{}, fmt.Errorf("touch token family: %w", err)
+		return RefreshRotation{}, fmt.Errorf("touch token family: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return User{}, fmt.Errorf("commit token rotation: %w", err)
+		return RefreshRotation{}, fmt.Errorf("commit token rotation: %w", err)
 	}
-	return user, nil
+	return RefreshRotation{User: user, FamilyID: familyID}, nil
 }
 
 // RevokeRefreshToken revokes the presented refresh token. Unknown tokens are

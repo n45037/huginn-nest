@@ -76,7 +76,7 @@ func parseAccessToken(key *nestkey.Keypair, raw, issuer string, now time.Time) (
 		return accessClaims{}, ErrUnauthorized
 	}
 
-	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	headerBytes, err := base64.RawURLEncoding.Strict().DecodeString(parts[0])
 	if err != nil {
 		return accessClaims{}, ErrUnauthorized
 	}
@@ -88,7 +88,7 @@ func parseAccessToken(key *nestkey.Keypair, raw, issuer string, now time.Time) (
 		return accessClaims{}, ErrUnauthorized
 	}
 
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	signature, err := base64.RawURLEncoding.Strict().DecodeString(parts[2])
 	if err != nil || len(signature) != ed25519.SignatureSize {
 		return accessClaims{}, ErrUnauthorized
 	}
@@ -97,7 +97,7 @@ func parseAccessToken(key *nestkey.Keypair, raw, issuer string, now time.Time) (
 		return accessClaims{}, ErrUnauthorized
 	}
 
-	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	payloadBytes, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
 	if err != nil {
 		return accessClaims{}, ErrUnauthorized
 	}

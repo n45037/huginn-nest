@@ -45,7 +45,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Return `Cache-Control: no-store` on every auth response and a `UserSummary` in the token pair.
   - Tests: successful register/verify, invalid signature, replay of a consumed challenge, expired challenge, wrong key, `already_registered`, `username_taken`, `registration_closed`, and banned users.
 
-- [ ] **Task 4 — Refresh, logout, middleware, and rate limits.**
+- [x] **Task 4 — Refresh, logout, middleware, and rate limits.**
   - `POST /api/v1/auth/refresh`: rotate in one transaction, invalidate the old token immediately, return `401 token_revoked` and revoke the family on reuse, and return `401 token_expired` for expired tokens.
   - `POST /api/v1/auth/logout`: revoke the presented refresh token and always return `204`, including unknown/expired/already-revoked tokens.
   - Bearer middleware: parse only `Authorization: Bearer`, validate signature/issuer/expiry, reject revoked families and banned users, and expose a principal to handlers without trusting client claims.
