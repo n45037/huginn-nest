@@ -42,7 +42,7 @@ Updated: 2026-12-08 by OpenCode (N05 text messaging)
   - `around` uses a half-before/half-after heuristic and may shift the split when one side is short.
   - Channel/room deletion does not emit per-message delete events (protocol says the channel/room event covers it), but those channel/room events are not emitted yet either.
   - Gateway sequences/resume remain in-memory; a restart rejects resume and resets streams.
-  - CI has not been re-run for the N05 push at the time this note was written.
+  - CI run `48158312530` passed on `main` for the N05 push (`make check` on Ubuntu with Go 1.27.x).
 - **Next task:** materialize `plans/06-invites-members.md`, then start N06 task 1. N06 owns invite codes, expiry/uses, join/leave flows, member list, basic owner/member roles, and the invite gate deferred from N02.
 - **Traps:**
   - SQLite message pagination compares protocol timestamp **strings**, not `time.Time`. Always bind `protocol.FormatTimestamp(cursor.CreatedAt)`; binding a Go time gives lexicographic mismatches.
@@ -101,7 +101,7 @@ Updated: 2026-12-08 by OpenCode (N05 text messaging)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; re-run pending for N05 |
+| CI | workflow present; N05 run passed on `main` |
 | Completed chunks | N01, N02, N03, N04, N05 |
 | Next chunk file | `plans/06-invites-members.md` not materialized |
 
@@ -115,7 +115,7 @@ Updated: 2026-12-08 by OpenCode (N05 text messaging)
 - Added message send rate limiting and `Retry-After` propagation for slowmode.
 - Added store/domain/HTTP/gateway event tests, including a real Fiber + auth WebSocket event flow.
 - Added `docs/messages.md` and updated gateway/security/architecture/README/PLAN docs.
-- Commits: `c9a20b0` messages, plus this docs/hand-off commit.
+- Commits: `c9a20b0` messages, `f4fa485` docs/hand-off, plus this CI-note commit.
 
 ### 2026-12-08 — N04 gateway
 - Added the gateway config surface and validation, hub/session lifecycle, version negotiation, and close codes.
