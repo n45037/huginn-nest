@@ -1,0 +1,78 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceMediaPolicy
+description: >-
+  Codec and capacity policy for a voice session. Opus is the only mandatory v1
+  audio codec. `video_codecs` is empty when video is unavailable.
+type: object
+required:
+  - audio_codecs
+  - video_codecs
+  - opus
+properties:
+  audio_codecs:
+    type: array
+    description: >-
+      Audio codecs ordered by preference. v1 nests MUST include `opus`.
+      Clients ignore codecs they do not support.
+    minItems: 1
+    maxItems: 16
+    uniqueItems: true
+    contains:
+      const: opus
+    items:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9._-]*$'
+      minLength: 1
+      maxLength: 32
+  video_codecs:
+    type: array
+    description: >-
+      Accepted video codecs, ordered by preference. Empty when video is
+      unavailable. Known v1 values are `vp8`, `vp9`, and `h264`.
+    maxItems: 16
+    uniqueItems: true
+    items:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9._-]*$'
+      minLength: 1
+      maxLength: 32
+  opus:
+    type: object
+    description: Opus encoding parameters the client must honor.
+    required:
+      - sample_rate_hz
+      - channels
+      - frame_duration_ms
+      - max_bitrate_bps
+      - dtx
+      - fec
+    properties:
+      sample_rate_hz:
+        const: 48000
+      channels:
+        type: integer
+        enum:
+          - 1
+          - 2
+      frame_duration_ms:
+        type: integer
+        enum:
+          - 10
+          - 20
+          - 40
+          - 60
+      max_bitrate_bps:
+        type: integer
+        minimum: 6000
+        maximum: 510000
+      dtx:
+        type: boolean
+        description: Whether discontinuous transmission is allowed.
+      fec:
+        type: boolean
+        description: Whether in-band forward error correction is enabled.
+  max_participants:
+    type: integer
+    description: Maximum participants the SFU accepts in the channel.
+    minimum: 2
+    maximum: 1000

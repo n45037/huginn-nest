@@ -1,0 +1,20 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/channels/{channel_id}/voice. At least one
+  field is required. `self_video` and `self_stream` require STREAM.
+type: object
+minProperties: 1
+properties:
+  self_mute:
+    type: boolean
+    description: Mute or unmute the microphone.
+  self_deaf:
+    type: boolean
+    description: Deafen or undeafen incoming audio.
+  self_video:
+    type: boolean
+    description: Enable or disable the camera track.
+  self_stream:
+    type: boolean
+    description: Enable or disable the screen-share track.

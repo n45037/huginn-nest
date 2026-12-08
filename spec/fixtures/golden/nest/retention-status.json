@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "enabled": true,
+    "max_messages": 100000,
+    "batch_size": 1000,
+    "check_interval_ms": 30000
+  },
+  "message_count": 42000,
+  "last_evicted_at": "2026-12-08T11:59:00.000Z",
+  "last_reconciled_at": "2026-12-08T11:00:00.000Z"
+}

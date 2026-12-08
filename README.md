@@ -5,10 +5,10 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N01 foundation. The binary serves health, readiness, nest info, and
-the well-known document; SQLite, the nest identity key, Docker packaging, and
-CI work. Auth, rooms, the gateway, and messaging land in N02–N05. The protocol
-snapshot is not published yet, so the well-known document shape is provisional.
+**Status:** N02 identity and auth in progress. The binary serves health,
+readiness, nest info, and the well-known document; SQLite, the nest identity
+key, Docker packaging, and CI work. The vendored protocol snapshot is pinned at
+`1.0.0-rc.1`.
 
 ## Quick start
 
@@ -19,7 +19,7 @@ cp .env.example .env
 docker compose up -d --build
 curl -fsS localhost:8080/healthz
 curl -fsS localhost:8080/readyz
-curl -fsS localhost:8080/.well-known/huginn-nest.json
+curl -fsS localhost:8080/.well-known/huginn
 ```
 
 From source:
@@ -36,17 +36,23 @@ Configuration can also come from TOML: copy `nest.example.toml` to `nest.toml`
 and set `HUGINN_CONFIG=nest.toml`. `HUGINN_*` environment variables override
 TOML values.
 
-## API (N01)
+## API (N02)
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/healthz` | Liveness; does not touch SQLite |
 | GET | `/readyz` | Readiness; 503 when SQLite is unreachable |
-| GET | `/.well-known/huginn-nest.json` | Nest identity, versions, features, limits, public key |
-| GET | `/api/v1/nest` | Same nest document for API clients |
+| GET | `/.well-known/huginn` | Normative nest discovery document |
+| GET | `/.well-known/huginn-nest.json` | Deprecated alias of the discovery document |
+| GET | `/api/v1/nest` | Public nest metadata, stats, features, and limits |
+| POST | `/api/v1/auth/challenge` | Issue a single-use Ed25519 challenge |
+| POST | `/api/v1/auth/register` | Create an account and return a token pair |
+| POST | `/api/v1/auth/verify` | Authenticate an existing account |
+| POST | `/api/v1/auth/refresh` | Rotate a refresh token |
+| POST | `/api/v1/auth/logout` | Revoke a refresh token |
+| GET | `/api/v1/users/@me` | Authenticated user profile |
 
-The well-known document is a draft pending `huginn-protocol` P01. Later chunks
-add auth, rooms, channels, gateway, messages, moderation, attachments,
+Later chunks add rooms, channels, gateway, messages, moderation, attachments,
 retention, voice, and video from the pinned protocol spec.
 
 ## Commands
@@ -61,9 +67,10 @@ make sync-spec  # refresh the pinned protocol snapshot
 make tools      # install golangci-lint
 ```
 
-`make sync-spec` fails with an explanation until `huginn-protocol` publishes a
-`SPEC_VERSION`. Set `PROTOCOL_REPO` if the protocol checkout is not a sibling
-directory.
+`make sync-spec` vendors the complete built snapshot from
+`huginn-protocol/dist/spec-snapshot` and records its manifest hash in
+`SPEC_SOURCE`. Run `make snapshot` in the protocol repository first, or set
+`PROTOCOL_REPO`/`PROTOCOL_SNAPSHOT` if the checkout is not a sibling directory.
 
 ## Repository layout
 
@@ -77,7 +84,7 @@ internal/id/        Type-prefixed ULIDs
 internal/logging/   slog setup
 internal/version/   API, gateway, and build versions
 migrations/         embedded forward-only SQL
-spec/               pinned huginn-protocol snapshot (placeholder)
+spec/               vendored huginn-protocol snapshot
 docs/               plan, progress, architecture, security, deployment, ADRs
 plans/              one chunk per session
 ```

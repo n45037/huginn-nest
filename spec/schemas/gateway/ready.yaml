@@ -1,0 +1,64 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: GatewayReady
+description: >-
+  Successful IDENTIFY response. Carries the authenticated user, the gateway
+  session identifier, negotiated heartbeat policy, resume token, and the latest
+  sequence at the time READY was produced.
+type: object
+required:
+  - op
+  - d
+properties:
+  op:
+    const: READY
+  d:
+    type: object
+    required:
+      - gateway_version
+      - session_id
+      - resumed
+      - resume_token
+      - resume_expires_at
+      - heartbeat_interval_ms
+      - heartbeat_timeout_ms
+      - last_seq
+      - user
+    properties:
+      gateway_version:
+        type: string
+        pattern: '^[1-9]\d*$'
+      session_id:
+        type: string
+        description: >-
+          Opaque gateway session identifier for diagnostics and logs. It is not
+          a credential, does not authenticate a connection, and is not used for
+          resume.
+        minLength: 16
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._~-]+$'
+      resumed:
+        type: boolean
+        description: >-
+          True when the server accepted the supplied resume token and will
+          replay missed DISPATCH messages after this READY.
+      resume_token:
+        type: string
+        description: Token to send in IDENTIFY after a reconnect.
+        minLength: 16
+        maxLength: 4096
+      resume_expires_at:
+        $ref: ../common/timestamp.yaml
+      heartbeat_interval_ms:
+        type: integer
+        minimum: 1000
+      heartbeat_timeout_ms:
+        type: integer
+        minimum: 1000
+      last_seq:
+        type: integer
+        minimum: 0
+        description: >-
+          Highest sequence applied to this user when READY was produced.
+          Replayed and live DISPATCH messages continue after the resume point.
+      user:
+        $ref: ../nest/user-summary.yaml

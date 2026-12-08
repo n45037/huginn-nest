@@ -1,0 +1,18 @@
+{
+  "op": "DISPATCH",
+  "seq": 53,
+  "d": {
+    "event": "channel.update",
+    "data": {
+      "id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "room_id": "rm_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "type": "text",
+      "name": "general-chat",
+      "topic": "Say hello.",
+      "position": 1,
+      "nsfw": false,
+      "slowmode_seconds": 5,
+      "created_at": "2026-12-08T12:00:00.000Z"
+    }
+  }
+}

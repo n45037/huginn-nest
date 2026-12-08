@@ -58,6 +58,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.LogFormat != "text" {
 		t.Errorf("log format = %q", cfg.LogFormat)
 	}
+	if cfg.PublicURL != "http://localhost:8080" {
+		t.Errorf("public_url = %q", cfg.PublicURL)
+	}
 }
 
 func TestLoadFileAndEnvOverride(t *testing.T) {
@@ -77,6 +80,7 @@ log_format = "json"
 	t.Setenv("HUGINN_PORT", "9100")
 	t.Setenv("HUGINN_NAME", "Env Nest")
 	t.Setenv("HUGINN_LOG_LEVEL", "warn")
+	t.Setenv("HUGINN_PUBLIC_URL", "https://nest.example.test/")
 
 	cfg, err := Load(path)
 	if err != nil {
@@ -91,6 +95,9 @@ log_format = "json"
 	}
 	if cfg.Env != "test" {
 		t.Errorf("env = %q, want file value", cfg.Env)
+	}
+	if cfg.PublicURL != "https://nest.example.test" {
+		t.Errorf("public_url = %q, want normalized value", cfg.PublicURL)
 	}
 	if cfg.Description != "From the file." {
 		t.Errorf("description = %q, want file value", cfg.Description)
@@ -152,8 +159,28 @@ func TestValidate(t *testing.T) {
 		},
 		{
 			name:   "long description",
-			mutate: func(c *Config) { c.Description = strings.Repeat("x", 501) },
+			mutate: func(c *Config) { c.Description = strings.Repeat("x", 2001) },
 			want:   "description",
+		},
+		{
+			name:   "bad public url scheme",
+			mutate: func(c *Config) { c.PublicURL = "ftp://nest.example.test" },
+			want:   "public_url",
+		},
+		{
+			name:   "public url without host",
+			mutate: func(c *Config) { c.PublicURL = "https://" },
+			want:   "public_url",
+		},
+		{
+			name:   "public url with credentials",
+			mutate: func(c *Config) { c.PublicURL = "https://user:pass@nest.example.test" },
+			want:   "public_url",
+		},
+		{
+			name:   "public url with query",
+			mutate: func(c *Config) { c.PublicURL = "https://nest.example.test?x=1" },
+			want:   "public_url",
 		},
 		{
 			name:   "empty data dir",

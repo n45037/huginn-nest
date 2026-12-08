@@ -1,0 +1,16 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoomUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/nest/rooms/{room_id}. Requires MANAGE_CHANNELS
+  or ADMINISTRATOR. Omitting a field leaves it unchanged.
+type: object
+minProperties: 1
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  position:
+    type: integer
+    minimum: 0
+    maximum: 1000

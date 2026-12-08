@@ -1,0 +1,10 @@
+{
+  "op": "DISPATCH",
+  "seq": 54,
+  "d": {
+    "event": "channel.delete",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: AuthLogoutRequest
+description: >-
+  Request body for POST /api/v1/auth/logout. Logout is idempotent and succeeds
+  for an already-unknown or expired refresh token.
+type: object
+required:
+  - refresh_token
+properties:
+  refresh_token:
+    type: string
+    minLength: 16
+    maxLength: 4096

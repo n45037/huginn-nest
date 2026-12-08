@@ -1,0 +1,75 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Message
+description: >-
+  One channel message. Content may be empty when embeds or attachments carry the
+  payload. Deleted parent messages are represented by a dangling `reply_to`
+  reference; clients render the reply as "original message deleted".
+type: object
+required:
+  - id
+  - channel_id
+  - author
+  - content
+  - embeds
+  - attachments
+  - reactions
+  - mentions
+  - reply_to
+  - mention_everyone
+  - created_at
+  - edited_at
+properties:
+  id:
+    type: string
+    description: Message ID with the msg_ prefix.
+    pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+  channel_id:
+    type: string
+    description: Channel ID with the chn_ prefix.
+    pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+  author:
+    $ref: ./user-summary.yaml
+  content:
+    type: string
+    description: >-
+      Message text. Limited by the smaller of 4000 code points and the nest's
+      advertised `limits.message_length`. May be empty when embeds or
+      attachments are present.
+    maxLength: 4000
+  embeds:
+    type: array
+    maxItems: 10
+    items:
+      $ref: ./embed.yaml
+  attachments:
+    type: array
+    maxItems: 10
+    items:
+      $ref: ./attachment.yaml
+  reactions:
+    type: array
+    items:
+      $ref: ./reaction.yaml
+  mentions:
+    type: array
+    description: Members mentioned by this message.
+    items:
+      $ref: ./user-summary.yaml
+  reply_to:
+    description: ID of the replied-to message, or null.
+    type:
+      - string
+      - 'null'
+    pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+  mention_everyone:
+    type: boolean
+    description: True when the message mentions @everyone.
+  created_at:
+    $ref: ../common/timestamp.yaml
+  edited_at:
+    description: Last edit time, or null when never edited.
+    type:
+      - string
+      - 'null'
+    format: date-time
+    pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'

@@ -1,0 +1,47 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ReactionAddDispatch
+description: >-
+  `reaction.add` dispatch. Carries the reaction count after the change so every
+  recipient can update the aggregated summary without a REST fetch.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: reaction.add
+          data:
+            type: object
+            required:
+              - channel_id
+              - message_id
+              - user_id
+              - emoji
+              - count
+            properties:
+              channel_id:
+                type: string
+                description: Channel ID with the chn_ prefix.
+                pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+              message_id:
+                type: string
+                description: Message ID with the msg_ prefix.
+                pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+              user_id:
+                type: string
+                description: User ID with the usr_ prefix.
+                pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'
+              emoji:
+                type: string
+                description: Unicode emoji as sent by the client.
+                minLength: 1
+                maxLength: 64
+              count:
+                type: integer
+                description: Reaction count after the add.
+                minimum: 1

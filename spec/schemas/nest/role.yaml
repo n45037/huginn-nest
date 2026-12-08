@@ -1,0 +1,49 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Role
+description: >-
+  A nest role. The default @everyone role is present in every nest and cannot
+  be deleted. Role permissions are additive; see docs/permissions.md.
+type: object
+required:
+  - id
+  - name
+  - color
+  - permissions
+  - position
+  - hoist
+  - mentionable
+  - is_default
+  - created_at
+properties:
+  id:
+    type: string
+    description: Role ID with the role_ prefix.
+    pattern: '^role_[0-9A-HJKMNP-TV-Z]{26}$'
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  color:
+    description: Display color as an uppercase or lowercase hex triplet, or null.
+    type:
+      - string
+      - 'null'
+    pattern: '^#[0-9A-Fa-f]{6}$'
+  permissions:
+    $ref: ./permission-bitfield.yaml
+  position:
+    type: integer
+    description: Ordering position. Higher roles are displayed first.
+    minimum: 0
+    maximum: 1000
+  hoist:
+    type: boolean
+    description: Whether members with this role are grouped separately.
+  mentionable:
+    type: boolean
+    description: Whether members may mention this role.
+  is_default:
+    type: boolean
+    description: True only for the @everyone role.
+  created_at:
+    $ref: ../common/timestamp.yaml

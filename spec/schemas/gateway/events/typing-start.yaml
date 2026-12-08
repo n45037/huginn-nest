@@ -1,0 +1,34 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: TypingStartDispatch
+description: >-
+  `typing.start` dispatch. Advisory indicator that expires at `expires_at`;
+  replayed events after expiry are ignored.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: typing.start
+          data:
+            type: object
+            required:
+              - channel_id
+              - user_id
+              - expires_at
+            properties:
+              channel_id:
+                type: string
+                description: Channel ID with the chn_ prefix.
+                pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+              user_id:
+                type: string
+                description: User ID with the usr_ prefix.
+                pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'
+              expires_at:
+                $ref: ../../common/timestamp.yaml

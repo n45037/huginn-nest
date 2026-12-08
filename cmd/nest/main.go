@@ -134,10 +134,12 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		NestID:      nest.ID,
 		Name:        nest.Name,
 		Description: nest.Description,
+		PublicURL:   cfg.PublicURL,
 		PublicKey:   keypair.PublicKeyBase64(),
 		Version:     version.Version,
 		Logger:      logger,
 		Store:       st,
+		Users:       st,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),

@@ -1,0 +1,7 @@
+{
+  "media": true,
+  "voice": true,
+  "video": false,
+  "search": false,
+  "flock_registration": true
+}

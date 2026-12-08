@@ -1,0 +1,28 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: PageInfo
+description: >-
+  Cursor pagination metadata shared by list responses. Cursors are opaque and
+  valid only for the endpoint and filter set that produced them.
+type: object
+required:
+  - next
+  - prev
+  - has_more
+properties:
+  next:
+    description: Opaque cursor for the next page, or null at the end.
+    type:
+      - string
+      - 'null'
+    minLength: 1
+    maxLength: 2048
+  prev:
+    description: Opaque cursor for the previous page, or null at the start.
+    type:
+      - string
+      - 'null'
+    minLength: 1
+    maxLength: 2048
+  has_more:
+    type: boolean
+    description: True when another page exists in at least one direction.

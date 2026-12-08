@@ -1,0 +1,26 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoomDeleteDispatch
+description: >-
+  `room.delete` dispatch. The room and all of its channels are gone; clients
+  remove the room, its channels, and their cached messages.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: room.delete
+          data:
+            type: object
+            required:
+              - room_id
+            properties:
+              room_id:
+                type: string
+                description: Room ID with the rm_ prefix.
+                pattern: '^rm_[0-9A-HJKMNP-TV-Z]{26}$'

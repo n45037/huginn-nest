@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoomCreateDispatch
+description: >-
+  `room.create` dispatch. `d.data` is the committed Room object returned by the
+  REST API.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: room.create
+          data:
+            $ref: ../../nest/room.yaml

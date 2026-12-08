@@ -1,0 +1,12 @@
+{
+  "op": "DISPATCH",
+  "seq": 48,
+  "d": {
+    "event": "messages.pruned",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "before_message_id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "deleted_count": 250
+    }
+  }
+}

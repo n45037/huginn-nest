@@ -1,0 +1,18 @@
+{
+  "op": "DISPATCH",
+  "seq": 58,
+  "d": {
+    "event": "role.create",
+    "data": {
+      "id": "role_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "name": "Member",
+      "color": "#5865F2",
+      "permissions": "0",
+      "position": 1,
+      "hoist": false,
+      "mentionable": false,
+      "is_default": false,
+      "created_at": "2026-12-08T12:00:00.000Z"
+    }
+  }
+}

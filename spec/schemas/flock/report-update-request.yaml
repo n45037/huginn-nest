@@ -1,0 +1,15 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockReportUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/admin/reports/{report_id}. `open` reopens a
+  closed report.
+type: object
+required:
+  - status
+properties:
+  status:
+    type: string
+    enum:
+      - open
+      - resolved
+      - dismissed

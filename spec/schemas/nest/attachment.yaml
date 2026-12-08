@@ -1,0 +1,65 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Attachment
+description: >-
+  Metadata for one uploaded file. Download URLs require authentication and the
+  same channel permission as the message. Storage keys are never exposed.
+type: object
+required:
+  - id
+  - message_id
+  - filename
+  - content_type
+  - size_bytes
+  - width
+  - height
+  - url
+properties:
+  id:
+    type: string
+    description: Attachment ID with the att_ prefix.
+    pattern: '^att_[0-9A-HJKMNP-TV-Z]{26}$'
+  message_id:
+    description: Owning message ID, or null for an uploaded but unattached file.
+    type:
+      - string
+      - 'null'
+    pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+  filename:
+    type: string
+    description: Original filename without a directory component.
+    minLength: 1
+    maxLength: 255
+    pattern: '^[^/\\\u0000]+$'
+  content_type:
+    type: string
+    description: Declared media type.
+    minLength: 1
+    maxLength: 255
+    pattern: '^[a-z0-9.+-]+/[a-z0-9.+-]+$'
+  size_bytes:
+    type: integer
+    description: File size in bytes.
+    minimum: 0
+    maximum: 1073741824
+  width:
+    description: Pixel width for images, or null.
+    type:
+      - integer
+      - 'null'
+    minimum: 1
+    maximum: 100000
+  height:
+    description: Pixel height for images, or null.
+    type:
+      - integer
+      - 'null'
+    minimum: 1
+    maximum: 100000
+  url:
+    type: string
+    description: >-
+      Download URL. Either an absolute HTTPS URL or an absolute API path
+      beginning with `/api/v1/`. The request must carry bearer auth.
+    minLength: 1
+    maxLength: 2048
+    pattern: '^(https://|/api/v1/)'

@@ -1,0 +1,42 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockReport
+description: >-
+  Abuse report against one listing. The response never contains the reporter's
+  address, account, or hash. Reports are retained for moderation history.
+type: object
+required:
+  - id
+  - nest_id
+  - reason
+  - details
+  - status
+  - created_at
+  - updated_at
+properties:
+  id:
+    type: string
+    description: Report ID with the rpt_ prefix.
+    pattern: '^rpt_[0-9A-HJKMNP-TV-Z]{26}$'
+  nest_id:
+    type: string
+    pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  reason:
+    type: string
+    minLength: 1
+    maxLength: 64
+    pattern: '^[a-z][a-z0-9_]*$'
+  details:
+    type:
+      - string
+      - 'null'
+    maxLength: 2000
+  status:
+    type: string
+    enum:
+      - open
+      - resolved
+      - dismissed
+  created_at:
+    $ref: ../common/timestamp.yaml
+  updated_at:
+    $ref: ../common/timestamp.yaml

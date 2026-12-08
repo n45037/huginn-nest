@@ -1,0 +1,7 @@
+{
+  "urls": [
+    "turns:turn.example.test:5349"
+  ],
+  "username": "test-only-turn-user",
+  "credential": "test-only-turn-credential"
+}

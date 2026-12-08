@@ -1,0 +1,10 @@
+{
+  "op": "DISPATCH",
+  "seq": 44,
+  "d": {
+    "event": "message.delete",
+    "data": {
+      "message_id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    }
+  }
+}

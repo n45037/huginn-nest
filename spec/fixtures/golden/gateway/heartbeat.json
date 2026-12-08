@@ -1,0 +1,7 @@
+{
+  "op": "HEARTBEAT",
+  "d": {
+    "seq": 42,
+    "ack_seq": 41
+  }
+}

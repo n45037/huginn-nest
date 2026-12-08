@@ -1,0 +1,52 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: IceServer
+description: >-
+  One RTCIceServer entry. `urls` lists STUN or TURN URLs. TURN entries require
+  an ephemeral username and credential; credentials are scoped to the voice
+  session and must never be logged or included in gateway events.
+type: object
+required:
+  - urls
+properties:
+  urls:
+    type: array
+    description: STUN or TURN URLs used by the client's ICE agent.
+    minItems: 1
+    maxItems: 8
+    uniqueItems: true
+    items:
+      type: string
+      pattern: '^(stun|stuns|turn|turns):[^\s]+$'
+      minLength: 8
+      maxLength: 2048
+  username:
+    type: string
+    description: TURN username. Required when any URL is a TURN URL.
+    minLength: 1
+    maxLength: 512
+  credential:
+    type: string
+    description: TURN credential. Required when any URL is a TURN URL.
+    minLength: 1
+    maxLength: 2048
+if:
+  properties:
+    urls:
+      contains:
+        type: string
+        pattern: '^turns?:'
+  required:
+    - urls
+then:
+  properties:
+    username:
+      type: string
+      minLength: 1
+      maxLength: 512
+    credential:
+      type: string
+      minLength: 1
+      maxLength: 2048
+  required:
+    - username
+    - credential

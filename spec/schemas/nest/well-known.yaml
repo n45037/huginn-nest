@@ -1,0 +1,97 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: WellKnownDocument
+description: >-
+  Public discovery document served at /.well-known/huginn. Advertises the spec
+  version, nest metadata, REST and gateway versions, and feature flags.
+type: object
+required:
+  - spec_version
+  - nest
+  - api
+  - gateway
+  - features
+properties:
+  spec_version:
+    type: string
+    description: Protocol spec version implemented by this nest.
+    pattern: '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$'
+  nest:
+    $ref: ./summary.yaml
+  public_key:
+    type: string
+    description: >-
+      Raw 32-byte Ed25519 nest identity public key, base64url without padding.
+      Required when `features.flock_registration` is true. Test-only in
+      examples.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  tags:
+    type: array
+    description: >-
+      Optional public tags used by flock search. Lowercase slugs. Unknown tags
+      are ignored by clients.
+    maxItems: 10
+    uniqueItems: true
+    items:
+      type: string
+      minLength: 1
+      maxLength: 32
+      pattern: '^[a-z0-9][a-z0-9-]*$'
+  software:
+    $ref: ../common/software.yaml
+  api:
+    type: object
+    required:
+      - versions
+      - base_url
+    properties:
+      versions:
+        type: array
+        description: Supported REST API path versions, highest first.
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^v[1-9]\d*$'
+      base_url:
+        type: string
+        format: uri
+        pattern: '^https?://'
+        maxLength: 2048
+  gateway:
+    type: object
+    required:
+      - versions
+      - url
+    properties:
+      versions:
+        type: array
+        description: Supported gateway versions, highest first.
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[1-9]\d*$'
+      url:
+        type: string
+        format: uri
+        pattern: '^wss?://'
+        maxLength: 2048
+  features:
+    $ref: ../common/features.yaml
+  limits:
+    $ref: ../common/limits.yaml
+if:
+  properties:
+    features:
+      required:
+        - flock_registration
+      properties:
+        flock_registration:
+          const: true
+then:
+  required:
+    - public_key
+  properties:
+    public_key:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'

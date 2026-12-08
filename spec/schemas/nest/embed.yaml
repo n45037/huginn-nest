@@ -1,0 +1,61 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessageEmbed
+description: >-
+  An embed attached to a message. v1 defines the `gif` type; unknown types are
+  stored and ignored by older clients. For `gif`, the nest requires `provider`,
+  `provider_id`, `preview_url`, `width`, `height`, `title`, and `rating`; those
+  fields stay optional here so future embed types can omit them. The nest never
+  downloads or proxies the remote media.
+type: object
+required:
+  - type
+  - url
+properties:
+  type:
+    type: string
+    description: Known v1 value is `gif`. Future types are additive.
+    minLength: 1
+    maxLength: 32
+    pattern: '^[a-z][a-z0-9_]*$'
+  provider:
+    type: string
+    description: Media provider name, for example `klipy` or `giphy`.
+    minLength: 1
+    maxLength: 64
+  provider_id:
+    type: string
+    description: Provider-specific media identifier.
+    minLength: 1
+    maxLength: 128
+  url:
+    type: string
+    description: HTTPS URL of the full media asset.
+    format: uri
+    pattern: '^https://'
+    maxLength: 2048
+  preview_url:
+    type: string
+    description: HTTPS URL of a static preview image.
+    format: uri
+    pattern: '^https://'
+    maxLength: 2048
+  width:
+    type: integer
+    minimum: 1
+    maximum: 20000
+  height:
+    type: integer
+    minimum: 1
+    maximum: 20000
+  title:
+    description: Accessible title or provider caption, or null.
+    type:
+      - string
+      - 'null'
+    maxLength: 256
+  rating:
+    description: Provider content rating, or null when unknown.
+    type:
+      - string
+      - 'null'
+    maxLength: 32

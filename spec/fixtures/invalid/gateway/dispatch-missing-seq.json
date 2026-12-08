@@ -1,0 +1,7 @@
+{
+  "op": "DISPATCH",
+  "d": {
+    "event": "message.create",
+    "data": {}
+  }
+}

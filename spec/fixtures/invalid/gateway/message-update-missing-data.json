@@ -1,0 +1,7 @@
+{
+  "op": "DISPATCH",
+  "seq": 43,
+  "d": {
+    "event": "message.update"
+  }
+}

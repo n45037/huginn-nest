@@ -1,0 +1,15 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceModerationRequest
+description: >-
+  Request body for PATCH /api/v1/channels/{channel_id}/voice/{user_id}. At
+  least one field is required. `server_mute` needs MUTE_MEMBERS and
+  `server_deaf` needs DEAFEN_MEMBERS.
+type: object
+minProperties: 1
+properties:
+  server_mute:
+    type: boolean
+    description: Stop or resume forwarding the target's audio to others.
+  server_deaf:
+    type: boolean
+    description: Stop or resume sending other participants' audio to the target.

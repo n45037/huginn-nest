@@ -1,0 +1,12 @@
+{
+  "op": "DISPATCH",
+  "seq": 63,
+  "d": {
+    "event": "voice.speaking",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "user_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "speaking": "yes"
+    }
+  }
+}

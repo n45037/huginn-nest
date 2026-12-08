@@ -1,0 +1,14 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoomListResponse
+description: Paged list of rooms ordered by ascending position.
+type: object
+required:
+  - items
+  - page
+properties:
+  items:
+    type: array
+    items:
+      $ref: ./room.yaml
+  page:
+    $ref: ../common/page.yaml

@@ -1,0 +1,23 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RetentionUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/nest/retention. Owner-only. Omitting a field
+  leaves it unchanged. Enabling retention triggers reconciliation and a drain
+  without restarting the nest. Batch size must not exceed max_messages.
+type: object
+minProperties: 1
+properties:
+  enabled:
+    type: boolean
+  max_messages:
+    type: integer
+    minimum: 100
+    maximum: 1000000000
+  batch_size:
+    type: integer
+    minimum: 1
+    maximum: 10000
+  check_interval_ms:
+    type: integer
+    minimum: 1000
+    maximum: 3600000

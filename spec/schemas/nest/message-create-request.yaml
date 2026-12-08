@@ -1,0 +1,63 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessageCreateRequest
+description: >-
+  Request body for POST /api/v1/channels/{channel_id}/messages. The `nonce` is
+  required for idempotency. The request must carry content, embeds, or
+  attachment IDs; an empty body is invalid.
+type: object
+required:
+  - nonce
+properties:
+  content:
+    type: string
+    description: >-
+      Message text. Limited by the smaller of 4000 code points and the nest's
+      advertised `limits.message_length`. May be empty only when at least one
+      embed or attachment ID is supplied.
+    maxLength: 4000
+  nonce:
+    type: string
+    description: >-
+      Client-generated idempotency token, unique per author. Printable ASCII,
+      16 to 128 characters. Not a secret.
+    minLength: 16
+    maxLength: 128
+    pattern: '^[ -~]{16,128}$'
+  reply_to:
+    description: Message ID to reply to, or null for no reply.
+    type:
+      - string
+      - 'null'
+    pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+  embeds:
+    type: array
+    description: Up to 10 client-supplied embeds.
+    maxItems: 10
+    items:
+      $ref: ./embed.yaml
+  attachment_ids:
+    type: array
+    description: >-
+      IDs of files uploaded by the same member and not yet attached to a
+      message.
+    maxItems: 10
+    uniqueItems: true
+    items:
+      type: string
+      pattern: '^att_[0-9A-HJKMNP-TV-Z]{26}$'
+anyOf:
+  - required:
+      - content
+    properties:
+      content:
+        minLength: 1
+  - required:
+      - embeds
+    properties:
+      embeds:
+        minItems: 1
+  - required:
+      - attachment_ids
+    properties:
+      attachment_ids:
+        minItems: 1

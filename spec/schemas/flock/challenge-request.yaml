@@ -1,0 +1,30 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockChallengeRequest
+description: >-
+  Request body for POST /api/v1/challenges. Binds a single-use challenge to one
+  nest, action, and canonical URL. See docs/flock.md section 4.
+type: object
+required:
+  - nest_id
+  - action
+  - url
+properties:
+  nest_id:
+    type: string
+    description: Nest ID with the nst_ prefix.
+    pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  action:
+    type: string
+    description: Action the challenge authorizes.
+    enum:
+      - register
+      - update
+      - delete
+  url:
+    type: string
+    description: >-
+      Canonical nest URL covered by the signature. HTTPS is required outside
+      loopback development. No query, fragment, userinfo, or trailing slash.
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048

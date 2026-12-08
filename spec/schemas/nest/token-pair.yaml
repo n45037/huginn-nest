@@ -1,0 +1,32 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: AuthTokenPair
+description: >-
+  Access and refresh token pair returned by verify and refresh. Refresh tokens
+  rotate on every use.
+type: object
+required:
+  - token_type
+  - access_token
+  - access_expires_at
+  - refresh_token
+  - refresh_expires_at
+  - user
+properties:
+  token_type:
+    const: Bearer
+  access_token:
+    type: string
+    description: Opaque bearer credential. Never inspect its contents.
+    minLength: 16
+    maxLength: 4096
+  access_expires_at:
+    $ref: ../common/timestamp.yaml
+  refresh_token:
+    type: string
+    description: Opaque rotating credential. Never inspect its contents.
+    minLength: 16
+    maxLength: 4096
+  refresh_expires_at:
+    $ref: ../common/timestamp.yaml
+  user:
+    $ref: ./user-summary.yaml

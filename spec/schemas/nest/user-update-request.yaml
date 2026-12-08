@@ -1,0 +1,20 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: UserUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/users/@me. Only the authenticated user may
+  change their own profile. Unknown fields are ignored.
+type: object
+minProperties: 1
+properties:
+  display_name:
+    type: string
+    minLength: 1
+    maxLength: 64
+  avatar_url:
+    description: HTTPS URL of the avatar, or null to clear it.
+    type:
+      - string
+      - 'null'
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048

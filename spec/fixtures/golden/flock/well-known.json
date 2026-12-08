@@ -1,0 +1,27 @@
+{
+  "spec_version": "1.0.0-rc.1",
+  "flock": {
+    "name": "Example Flock",
+    "description": "A test-only public directory.",
+    "public_url": "https://flock.example.test",
+    "software": {
+      "name": "huginn-flock",
+      "version": "0.1.0"
+    }
+  },
+  "api": {
+    "versions": [
+      "v1"
+    ],
+    "base_url": "https://flock.example.test/api/v1"
+  },
+  "features": {
+    "reports": true,
+    "federation": false
+  },
+  "limits": {
+    "max_tags": 10,
+    "health_check_interval_ms": 300000,
+    "report_max_length": 2000
+  }
+}

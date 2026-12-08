@@ -1,0 +1,19 @@
+{
+  "spec_version": "1.0.0-rc.1",
+  "nest": {
+    "id": "nst_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "name": "Example Nest",
+    "description": null,
+    "icon_url": null,
+    "public_url": "https://nest.example.test"
+  },
+  "api": {
+    "versions": [
+      "v1"
+    ],
+    "base_url": "https://nest.example.test/api/v1"
+  },
+  "features": {
+    "media": true
+  }
+}

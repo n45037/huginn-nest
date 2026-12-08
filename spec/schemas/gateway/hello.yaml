@@ -1,0 +1,46 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: GatewayHello
+description: >-
+  First message sent by the gateway after the WebSocket opens. Advertises the
+  gateway version, heartbeat policy, payload limit, and resume window.
+type: object
+required:
+  - op
+  - d
+properties:
+  op:
+    const: HELLO
+  d:
+    type: object
+    required:
+      - gateway_version
+      - heartbeat_interval_ms
+      - heartbeat_timeout_ms
+      - max_payload_bytes
+      - resume_window_ms
+      - server_time
+    properties:
+      gateway_version:
+        type: string
+        description: Gateway protocol version selected by the server.
+        pattern: '^[1-9]\d*$'
+      heartbeat_interval_ms:
+        type: integer
+        minimum: 1000
+        description: Interval at which the server sends HEARTBEAT.
+      heartbeat_timeout_ms:
+        type: integer
+        minimum: 1000
+        description: Time the server waits for a client heartbeat ack.
+      max_payload_bytes:
+        type: integer
+        minimum: 1024
+        description: Maximum size of one JSON text frame.
+      resume_window_ms:
+        type: integer
+        minimum: 0
+        description: >-
+          How long a resume token remains usable. Zero means resume is not
+          supported.
+      server_time:
+        $ref: ../common/timestamp.yaml

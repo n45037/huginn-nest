@@ -1,0 +1,14 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FeatureFlags
+description: >-
+  Open map of feature names to booleans. An absent flag or a false value means
+  the feature is unavailable. Unknown flags are ignored.
+type: object
+additionalProperties:
+  type: boolean
+examples:
+  - media: true
+    voice: true
+    video: false
+    search: false
+    flock_registration: true

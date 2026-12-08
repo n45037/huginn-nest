@@ -1,0 +1,29 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoleUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/nest/roles/{role_id}. Requires MANAGE_ROLES or
+  ADMINISTRATOR. Omitting a field leaves it unchanged. The default role cannot
+  be renamed or deleted, and role IDs cannot be changed.
+type: object
+minProperties: 1
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  color:
+    description: Hex triplet, or null to clear the color.
+    type:
+      - string
+      - 'null'
+    pattern: '^#[0-9A-Fa-f]{6}$'
+  permissions:
+    $ref: ./permission-bitfield.yaml
+  position:
+    type: integer
+    minimum: 0
+    maximum: 1000
+  hoist:
+    type: boolean
+  mentionable:
+    type: boolean

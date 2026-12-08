@@ -1,0 +1,844 @@
+openapi: 3.1.0
+info:
+  title: Huginn Flock API
+  summary: Public nest directory, signed registration, and moderation.
+  description: |
+    REST contract for a Huginn flock: a public, replaceable directory of
+    self-hosted nests. The flock stores only public nest metadata and is never
+    in the message, media, authentication, or authorization path.
+
+    All IDs, keys, signatures, challenges, tokens, and hostnames in examples are
+    test-only values. Behavioral rules that JSON Schema cannot express live in
+    `docs/flock.md`.
+  version: 1.0.0-rc.1
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+security: []
+servers:
+  - url: https://{flock_host}
+    description: A Huginn flock. Examples use reserved, test-only hostnames.
+    variables:
+      flock_host:
+        default: flock.example.test
+        description: Flock hostname without a path or trailing slash.
+tags:
+  - name: Discovery
+    description: Public documents used to find and configure a flock.
+  - name: Registration
+    description: Signed nest registration, listing update, and deletion.
+  - name: Directory
+    description: Public listing search and detail.
+  - name: Reports
+    description: Public abuse reports against listings.
+  - name: Admin
+    description: Operator-only moderation endpoints.
+paths:
+  /.well-known/huginn-flock.json:
+    get:
+      tags:
+        - Discovery
+      operationId: getFlockWellKnown
+      summary: Fetch the flock discovery document
+      description: |
+        Returns the public flock discovery document. Clients use it to choose
+        REST versions and read feature flags. The endpoint is unauthenticated
+        and must remain reachable without an account.
+      responses:
+        '200':
+          description: Flock discovery document.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/well-known.yaml'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/challenges:
+    post:
+      tags:
+        - Registration
+      operationId: createFlockChallenge
+      summary: Request a registration challenge
+      description: |
+        Issues a 300-second, single-use challenge bound to the supplied nest ID,
+        action, and canonical URL. The nest signs the canonical byte string from
+        `docs/flock.md` section 4 and submits it to the register, update, or
+        delete endpoint. Challenges are rate-limited per source and nest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/challenge-request.yaml'
+      responses:
+        '200':
+          description: Challenge issued.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/challenge.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/nests:
+    get:
+      tags:
+        - Directory
+      operationId: searchFlockNests
+      summary: Search public nest listings
+      description: |
+        Returns a paged list of `listed` and `unreachable` records. Delisted
+        records are excluded. Filters combine with AND. `tag` and `feature` are
+        repeatable and require every supplied value. Sorting is deterministic
+        with `nest_id` as the tie-breaker. Cursors are opaque and bound to the
+        filter set.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/TagFilter'
+        - $ref: '#/components/parameters/FeatureFilter'
+        - $ref: '#/components/parameters/ApiVersionFilter'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paged listings.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/listing-list-response.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      tags:
+        - Registration
+      operationId: registerFlockNest
+      summary: Register a nest
+      description: |
+        Verifies the signed `register` action, consumes the challenge, fetches
+        `{url}/.well-known/huginn`, and confirms `nest.id`, `nest.public_url`,
+        and `public_key`. On success the listing is created with status
+        `listed`. A failed verification returns `422 verification_failed` and
+        creates no record.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/signed-action.yaml'
+      responses:
+        '201':
+          description: Listing created.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/listing.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/VerificationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/nests/{nest_id}:
+    get:
+      tags:
+        - Directory
+      operationId: getFlockNest
+      summary: Fetch one public listing
+      description: |
+        Returns a `listed` or `unreachable` record. An unknown or delisted
+        record returns `404 not_found` without revealing whether a hidden record
+        exists.
+      parameters:
+        - $ref: '#/components/parameters/NestId'
+      responses:
+        '200':
+          description: Public listing.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/listing.yaml'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      tags:
+        - Registration
+      operationId: updateFlockNest
+      summary: Update a listing from the nest well-known document
+      description: |
+        Verifies the signed `update` action, consumes the challenge, fetches and
+        validates the current well-known document, and replaces the listing
+        snapshot. A verification failure leaves the previous listing unchanged.
+        A delisted record returns `404 not_found`; only an admin may relist it.
+      parameters:
+        - $ref: '#/components/parameters/NestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/signed-action.yaml'
+      responses:
+        '200':
+          description: Listing updated.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/listing.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/VerificationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      tags:
+        - Registration
+      operationId: deleteFlockNest
+      summary: Delete a listing
+      description: |
+        Verifies the signed `delete` action and consumes the challenge, then
+        removes the listing. Delete is idempotent after signature verification:
+        it returns `204` whether or not a record existed. The signed action is
+        carried in the request body and intermediaries must forward it. A
+        delisted record returns `409 conflict` so moderation cannot be bypassed
+        by deleting and re-registering.
+      parameters:
+        - $ref: '#/components/parameters/NestId'
+      requestBody:
+        required: true
+        description: Signed delete action. The body is required.
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/signed-action.yaml'
+      responses:
+        '204':
+          description: Listing removed or already absent.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/nests/{nest_id}/reports:
+    post:
+      tags:
+        - Reports
+      operationId: createFlockReport
+      summary: Report a listing
+      description: |
+        Files an abuse report against a publicly visible listing. No account is
+        required. The response never contains the reporter's address, account,
+        or hash. Reports are rate-limited per source and listing. When the flock
+        advertises `features.reports` as false, the endpoint MUST return
+        `404 not_found`.
+      parameters:
+        - $ref: '#/components/parameters/NestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/report-create-request.yaml'
+      responses:
+        '201':
+          description: Report accepted.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/report.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/nests:
+    get:
+      tags:
+        - Admin
+      operationId: listAdminFlockNests
+      summary: List listings for moderation
+      description: |
+        Lists records for moderation, including delisted records. The optional
+        `status` filter selects one status; absent means all statuses. Requires
+        an operator-issued admin bearer token.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ListingStatusFilter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paged records.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/listing-list-response.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/nests/{nest_id}:
+    patch:
+      tags:
+        - Admin
+      operationId: moderateFlockNest
+      summary: Delist or relist a listing
+      description: |
+        Sets `listed` false to delist a record or true to relist it. Delisting is
+        immediate and persistent; relisting schedules a health check. `reason`
+        is stored for audit and is never exposed publicly. Requires an
+        operator-issued admin bearer token.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/NestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/admin-listing-update-request.yaml'
+      responses:
+        '200':
+          description: Updated record.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/listing.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/reports:
+    get:
+      tags:
+        - Admin
+      operationId: listFlockReports
+      summary: List abuse reports
+      description: |
+        Lists abuse reports. The optional `status` filter selects one report
+        status; the optional `nest_id` filter narrows to one listing. Requires
+        an operator-issued admin bearer token.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ReportStatusFilter'
+        - $ref: '#/components/parameters/NestIdFilter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paged reports.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/report-list-response.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/reports/{report_id}:
+    patch:
+      tags:
+        - Admin
+      operationId: updateFlockReport
+      summary: Update a report status
+      description: |
+        Moves a report between `open`, `resolved`, and `dismissed`. `open`
+        reopens a closed report. Requires an operator-issued admin bearer token.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/flock/report-update-request.yaml'
+      responses:
+        '200':
+          description: Updated report.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '../schemas/flock/report.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    AdminBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque flock admin token
+      description: |
+        Operator-issued admin token. It is not a nest access token, user token,
+        or refresh token, and it is valid only on the flock that issued it.
+        Tokens are provisioned out of band.
+  parameters:
+    NestId:
+      name: nest_id
+      in: path
+      required: true
+      description: Nest ID with the nst_ prefix.
+      schema:
+        type: string
+        pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+    Query:
+      name: q
+      in: query
+      required: false
+      description: >-
+        Case-insensitive text search over listing name and description. The
+        value is trimmed before matching.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    TagFilter:
+      name: tag
+      in: query
+      required: false
+      description: >-
+        Repeatable. A listing matches only when it carries every supplied tag.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 10
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '^[a-z0-9][a-z0-9-]*$'
+    FeatureFilter:
+      name: feature
+      in: query
+      required: false
+      description: >-
+        Repeatable. A listing matches only when every supplied feature flag is
+        true.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 32
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+    ApiVersionFilter:
+      name: api_version
+      in: query
+      required: false
+      description: REST API version the listing must advertise.
+      schema:
+        type: string
+        pattern: '^v[1-9]\d*$'
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: >-
+        Result order. `name` is case-insensitive ascending; `last_seen` and
+        `created` are newest first. `nest_id` ascending is the tie-breaker.
+      schema:
+        type: string
+        enum:
+          - name
+          - last_seen
+          - created
+        default: name
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from the previous page.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 2048
+    ReportId:
+      name: report_id
+      in: path
+      required: true
+      description: Report ID with the rpt_ prefix.
+      schema:
+        type: string
+        pattern: '^rpt_[0-9A-HJKMNP-TV-Z]{26}$'
+    ListingStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Restrict admin listing results to one status.
+      schema:
+        type: string
+        enum:
+          - listed
+          - unreachable
+          - delisted
+    ReportStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Restrict admin report results to one status.
+      schema:
+        type: string
+        enum:
+          - open
+          - resolved
+          - dismissed
+    NestIdFilter:
+      name: nest_id
+      in: query
+      required: false
+      description: Restrict report results to one listing.
+      schema:
+        type: string
+        pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  headers:
+    RequestId:
+      description: Opaque request identifier for diagnostics.
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._~-]+$'
+    SpecVersion:
+      description: Protocol spec version implemented by the server.
+      required: false
+      schema:
+        type: string
+        pattern: '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$'
+    RetryAfter:
+      description: Seconds to wait before retrying a rate-limited request.
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+  responses:
+    BadRequest:
+      description: The request is malformed or a required field is invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    Unauthorized:
+      description: >-
+        Credentials are missing or invalid. For signed actions, codes include
+        `unauthorized`, `invalid_signature`, and `challenge_expired`. For admin
+        endpoints, the bearer token is missing or unknown.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    Forbidden:
+      description: >-
+        The caller is authenticated but lacks the required admin capability.
+        Code `forbidden`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    NotFound:
+      description: >-
+        The record does not exist or is delisted. Code `not_found`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    Conflict:
+      description: >-
+        The signed action conflicts with current state. Codes include `conflict`
+        for an existing registration or an owner delete of a delisted record.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    PayloadTooLarge:
+      description: The JSON body exceeds the limit.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    UnsupportedMediaType:
+      description: The request content type is not `application/json`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    VerificationFailed:
+      description: >-
+        The nest well-known document could not be fetched, parsed, or matched.
+        Code `verification_failed`. The listing was not created or changed.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    TooManyRequests:
+      description: The request was rate-limited. Honor `Retry-After`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    InternalError:
+      description: Unexpected flock failure.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    Unavailable:
+      description: The flock is temporarily unavailable. Code `unavailable`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Huginn-Spec-Version:
+          $ref: '#/components/headers/SpecVersion'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'

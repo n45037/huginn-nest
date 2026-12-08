@@ -1,0 +1,21 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ReactionSummary
+description: Aggregated reaction for one emoji on one message.
+type: object
+required:
+  - emoji
+  - count
+  - me
+properties:
+  emoji:
+    type: string
+    description: Unicode emoji as sent by the client.
+    minLength: 1
+    maxLength: 64
+  count:
+    type: integer
+    description: Number of members who reacted with this emoji.
+    minimum: 1
+  me:
+    type: boolean
+    description: True when the authenticated member has this reaction.

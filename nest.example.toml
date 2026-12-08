@@ -3,6 +3,8 @@
 env = "development"
 host = "0.0.0.0"
 port = 8080
+# Canonical public URL used in the well-known document. Use https in production.
+public_url = "http://localhost:8080"
 name = "Huginn Nest"
 description = "A self-hosted Huginn community."
 data_dir = "./data"

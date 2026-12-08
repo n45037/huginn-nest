@@ -1,0 +1,14 @@
+{
+  "op": "DISPATCH",
+  "seq": 45,
+  "d": {
+    "event": "reaction.add",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "message_id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "user_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "emoji": "👍",
+      "count": 0
+    }
+  }
+}

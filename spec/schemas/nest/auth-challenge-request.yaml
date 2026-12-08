@@ -1,0 +1,13 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: AuthChallengeRequest
+description: Request body for POST /api/v1/auth/challenge.
+type: object
+required:
+  - public_key
+properties:
+  public_key:
+    type: string
+    description: >-
+      Raw 32-byte Ed25519 public key, base64url without padding. Test-only in
+      examples.
+    pattern: '^[A-Za-z0-9_-]{43}$'

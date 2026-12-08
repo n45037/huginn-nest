@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "max_messages": -1,
+  "batch_size": 1000,
+  "check_interval_ms": 30000
+}

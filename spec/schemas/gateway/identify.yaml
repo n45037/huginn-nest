@@ -1,0 +1,44 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: GatewayIdentify
+description: >-
+  Client authentication and version selection message. The token is the REST
+  access token; it is never placed in the WebSocket URL.
+type: object
+required:
+  - op
+  - d
+properties:
+  op:
+    const: IDENTIFY
+  d:
+    type: object
+    required:
+      - token
+      - gateway_version
+    properties:
+      token:
+        type: string
+        description: Opaque bearer access token.
+        minLength: 16
+        maxLength: 4096
+      gateway_version:
+        type: string
+        description: Gateway version selected by the client.
+        pattern: '^[1-9]\d*$'
+      capabilities:
+        type: array
+        description: Optional client capability identifiers.
+        uniqueItems: true
+        maxItems: 64
+        items:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9._-]*$'
+          minLength: 1
+          maxLength: 64
+      resume_token:
+        type: string
+        description: >-
+          Token from a previous READY. Omit for a fresh session. An expired or
+          unknown token produces a fresh READY with `resumed` false.
+        minLength: 16
+        maxLength: 4096

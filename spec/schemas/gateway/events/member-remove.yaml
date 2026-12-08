@@ -1,0 +1,26 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MemberRemoveDispatch
+description: >-
+  `member.remove` dispatch. A member left or was removed; clients remove the
+  member from the cached member list. Presence changes use `presence.update`.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: member.remove
+          data:
+            type: object
+            required:
+              - user_id
+            properties:
+              user_id:
+                type: string
+                description: User ID with the usr_ prefix.
+                pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'

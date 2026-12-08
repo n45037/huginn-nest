@@ -1,0 +1,12 @@
+{
+  "op": "DISPATCH",
+  "seq": 47,
+  "d": {
+    "event": "typing.start",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "user_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "expires_at": "2026-12-08T12:00:10.000Z"
+    }
+  }
+}

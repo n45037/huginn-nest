@@ -1,0 +1,42 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Member
+description: >-
+  A user's membership in this nest. Role assignment is read-only in P02;
+  moderation and assignment endpoints are additive later.
+type: object
+required:
+  - user
+  - nickname
+  - joined_at
+  - roles
+  - timeout_until
+  - is_owner
+properties:
+  user:
+    $ref: ./user-summary.yaml
+  nickname:
+    description: Per-nest nickname, or null when unset.
+    type:
+      - string
+      - 'null'
+    minLength: 1
+    maxLength: 64
+  joined_at:
+    $ref: ../common/timestamp.yaml
+  roles:
+    type: array
+    description: Role IDs assigned to this member.
+    uniqueItems: true
+    items:
+      type: string
+      pattern: '^role_[0-9A-HJKMNP-TV-Z]{26}$'
+  timeout_until:
+    description: End of an active moderation timeout, or null when not timed out.
+    type:
+      - string
+      - 'null'
+    format: date-time
+    pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+  is_owner:
+    type: boolean
+    description: True for the nest owner.

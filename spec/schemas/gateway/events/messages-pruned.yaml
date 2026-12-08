@@ -1,0 +1,42 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessagesPrunedDispatch
+description: >-
+  `messages.pruned` dispatch emitted by retention. One event per affected
+  channel per eviction batch. A null `before_message_id` clears the channel
+  cache; otherwise the boundary is the oldest surviving message after the batch.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: messages.pruned
+          data:
+            type: object
+            required:
+              - channel_id
+              - before_message_id
+              - deleted_count
+            properties:
+              channel_id:
+                type: string
+                description: Channel ID with the chn_ prefix.
+                pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+              before_message_id:
+                description: >-
+                  Oldest surviving message in the channel after the batch, or
+                  null when no messages remain. Clients delete cached messages
+                  older than this boundary.
+                type:
+                  - string
+                  - 'null'
+                pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+              deleted_count:
+                type: integer
+                description: Number of messages deleted from this channel.
+                minimum: 1

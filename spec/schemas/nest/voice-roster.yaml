@@ -1,0 +1,22 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceRoster
+description: >-
+  Current members connected to a voice or video channel. Live changes arrive as
+  `voice.state` gateway events.
+type: object
+required:
+  - channel_id
+  - participants
+properties:
+  channel_id:
+    type: string
+    description: Voice or video channel ID with the chn_ prefix.
+    pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+  participants:
+    type: array
+    description: >-
+      Connected members. Always present, including when empty. Every entry has
+      a non-null `channel_id` equal to this roster's channel.
+    maxItems: 1000
+    items:
+      $ref: ./voice-state.yaml

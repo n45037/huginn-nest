@@ -1,0 +1,57 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Channel
+description: >-
+  A text, voice, or video channel inside a room. The `type` value is open:
+  clients must treat unknown types as an unknown channel kind rather than
+  failing the response.
+type: object
+required:
+  - id
+  - room_id
+  - type
+  - name
+  - topic
+  - position
+  - nsfw
+  - slowmode_seconds
+  - created_at
+properties:
+  id:
+    type: string
+    description: Channel ID with the chn_ prefix.
+    pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+  room_id:
+    type: string
+    description: Owning room ID with the rm_ prefix.
+    pattern: '^rm_[0-9A-HJKMNP-TV-Z]{26}$'
+  type:
+    type: string
+    description: Known v1 values are `text`, `voice`, and `video`.
+    minLength: 1
+    maxLength: 32
+    pattern: '^[a-z][a-z0-9_]*$'
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  topic:
+    description: Channel topic, or null when unset.
+    type:
+      - string
+      - 'null'
+    maxLength: 1024
+  position:
+    type: integer
+    description: Ordering position within the room.
+    minimum: 0
+    maximum: 1000
+  nsfw:
+    type: boolean
+    description: Whether the channel is age-restricted.
+  slowmode_seconds:
+    type: integer
+    description: Minimum delay between messages from one author.
+    minimum: 0
+    maximum: 21600
+  created_at:
+    $ref: ../common/timestamp.yaml

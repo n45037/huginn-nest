@@ -1,0 +1,12 @@
+{
+  "op": "DISPATCH",
+  "seq": 42,
+  "d": {
+    "event": "message.create",
+    "data": {
+      "id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "content": "Test-only message."
+    }
+  }
+}

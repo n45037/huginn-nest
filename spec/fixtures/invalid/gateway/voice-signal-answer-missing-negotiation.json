@@ -1,0 +1,8 @@
+{
+  "op": "VOICE_SIGNAL",
+  "d": {
+    "voice_session_id": "test-only-voice-session-0001",
+    "type": "answer",
+    "sdp": "v=0\r\n"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "op": "IDENTIFY",
+  "d": {
+    "gateway_version": "1"
+  }
+}

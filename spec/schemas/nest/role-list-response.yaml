@@ -1,0 +1,14 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoleListResponse
+description: Paged list of nest roles ordered by descending position.
+type: object
+required:
+  - items
+  - page
+properties:
+  items:
+    type: array
+    items:
+      $ref: ./role.yaml
+  page:
+    $ref: ../common/page.yaml

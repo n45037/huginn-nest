@@ -1,0 +1,22 @@
+{
+  "nest": {
+    "id": "nst_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "name": "Example Nest",
+    "description": null,
+    "icon_url": null,
+    "public_url": "https://nest.example.test"
+  },
+  "stats": {
+    "members": -1,
+    "online": 0
+  },
+  "features": {
+    "media": true
+  },
+  "api_versions": [
+    "v1"
+  ],
+  "gateway_versions": [
+    "1"
+  ]
+}

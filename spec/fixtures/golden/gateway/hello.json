@@ -1,0 +1,11 @@
+{
+  "op": "HELLO",
+  "d": {
+    "gateway_version": "1",
+    "heartbeat_interval_ms": 30000,
+    "heartbeat_timeout_ms": 10000,
+    "max_payload_bytes": 1048576,
+    "resume_window_ms": 300000,
+    "server_time": "2026-12-08T12:00:00.000Z"
+  }
+}

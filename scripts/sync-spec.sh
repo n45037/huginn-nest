@@ -15,11 +15,14 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Copy the pinned protocol snapshot from the sibling huginn-protocol repository.
+# Vendor the complete pinned protocol snapshot from the sibling huginn-protocol
+# repository. The snapshot includes docs, fixtures, schemas, and manifest.json;
+# copying only the contract directories is not a valid adoption.
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 protocol_repo=${PROTOCOL_REPO:-"$repo_root/../protocol"}
+snapshot=${PROTOCOL_SNAPSHOT:-"$protocol_repo/dist/spec-snapshot"}
 
 if [ ! -d "$protocol_repo" ]; then
     echo "sync-spec: protocol repository not found at $protocol_repo" >&2
@@ -27,27 +30,56 @@ if [ ! -d "$protocol_repo" ]; then
     exit 1
 fi
 
-if [ ! -f "$protocol_repo/SPEC_VERSION" ]; then
-    echo "sync-spec: $protocol_repo/SPEC_VERSION is missing" >&2
-    echo "sync-spec: the protocol snapshot is not published yet (protocol P01)" >&2
+if [ ! -f "$snapshot/SPEC_VERSION" ] || [ ! -f "$snapshot/manifest.json" ]; then
+    echo "sync-spec: no built snapshot at $snapshot" >&2
+    echo "sync-spec: run 'make snapshot' in $protocol_repo, then retry" >&2
+    echo "sync-spec: or set PROTOCOL_SNAPSHOT to a built snapshot directory" >&2
     exit 1
 fi
 
-sync_dir() {
-    name=$1
-    src="$protocol_repo/$name"
-    dst="$repo_root/spec/$name"
-    [ -d "$src" ] || return 0
-    rm -rf "$dst"
-    mkdir -p "$dst"
-    cp -R "$src/." "$dst/"
-    echo "sync-spec: copied $name"
-}
+version=$(cat "$snapshot/SPEC_VERSION")
+if [ -z "$version" ] || [ "$version" = "unreleased" ]; then
+    echo "sync-spec: snapshot SPEC_VERSION is missing or unreleased" >&2
+    exit 1
+fi
 
-sync_dir openapi
-sync_dir asyncapi
-sync_dir schemas
-sync_dir fixtures
+if command -v sha256sum >/dev/null 2>&1; then
+    manifest_sha=$(sha256sum "$snapshot/manifest.json" | awk '{print $1}')
+elif command -v shasum >/dev/null 2>&1; then
+    manifest_sha=$(shasum -a 256 "$snapshot/manifest.json" | awk '{print $1}')
+else
+    echo "sync-spec: sha256sum or shasum is required" >&2
+    exit 1
+fi
 
-cp "$protocol_repo/SPEC_VERSION" "$repo_root/SPEC_VERSION"
-echo "sync-spec: pinned $(cat "$repo_root/SPEC_VERSION")"
+tag=${PROTOCOL_TAG:-}
+if [ -z "$tag" ] && command -v git >/dev/null 2>&1; then
+    tag=$(git -C "$protocol_repo" describe --tags --exact-match HEAD 2>/dev/null || true)
+fi
+if [ -z "$tag" ]; then
+    tag="unknown"
+fi
+
+commit=${PROTOCOL_COMMIT:-}
+if [ -z "$commit" ] && command -v git >/dev/null 2>&1; then
+    commit=$(git -C "$protocol_repo" rev-parse HEAD 2>/dev/null || true)
+fi
+if [ -z "$commit" ]; then
+    commit="unknown"
+fi
+
+rm -rf "$repo_root/spec"
+mkdir -p "$repo_root/spec"
+cp -R "$snapshot/." "$repo_root/spec/"
+cp "$snapshot/SPEC_VERSION" "$repo_root/SPEC_VERSION"
+
+cat > "$repo_root/SPEC_SOURCE" <<EOF
+spec_version: $version
+source_repository: huginn-protocol
+source_tag: $tag
+source_commit: $commit
+manifest_sha256: $manifest_sha
+EOF
+
+echo "sync-spec: vendored huginn-protocol $version ($tag)"
+echo "sync-spec: manifest sha256 $manifest_sha"

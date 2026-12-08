@@ -1,0 +1,20 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: NestLimits
+description: >-
+  Public limits advertised by a nest. Clients use them for input validation and
+  UI hints; servers remain authoritative. Unknown limits are ignored.
+type: object
+required:
+  - message_length
+  - attachment_mb
+properties:
+  message_length:
+    type: integer
+    description: Maximum message content length in Unicode code points.
+    minimum: 1
+    maximum: 100000
+  attachment_mb:
+    type: integer
+    description: Maximum size of one uploaded attachment in mebibytes.
+    minimum: 1
+    maximum: 1024

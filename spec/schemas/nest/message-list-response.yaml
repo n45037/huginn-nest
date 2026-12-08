@@ -1,0 +1,16 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessageListResponse
+description: >-
+  Paged messages ordered oldest to newest. Cursors are opaque; `prev` walks
+  toward older messages and `next` toward newer ones.
+type: object
+required:
+  - items
+  - page
+properties:
+  items:
+    type: array
+    items:
+      $ref: ./message.yaml
+  page:
+    $ref: ../common/page.yaml

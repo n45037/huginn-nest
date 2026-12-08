@@ -1,0 +1,14 @@
+{
+  "op": "DISPATCH",
+  "seq": 55,
+  "d": {
+    "event": "member.add",
+    "data": {
+      "nickname": null,
+      "joined_at": "2026-12-08T12:00:00.000Z",
+      "roles": [],
+      "timeout_until": null,
+      "is_owner": false
+    }
+  }
+}

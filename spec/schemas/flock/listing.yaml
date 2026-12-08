@@ -1,0 +1,135 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockNest
+description: >-
+  Public directory record for one nest. Metadata is a snapshot derived from the
+  nest's /.well-known/huginn document. Status and observation timestamps are
+  managed by the flock. Delisted records appear only in admin responses.
+type: object
+required:
+  - nest_id
+  - url
+  - name
+  - description
+  - icon_url
+  - tags
+  - spec_version
+  - public_key
+  - api
+  - gateway
+  - features
+  - status
+  - verified_at
+  - last_seen_at
+  - created_at
+  - updated_at
+properties:
+  nest_id:
+    type: string
+    pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  url:
+    type: string
+    description: Canonical nest URL.
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  description:
+    description: Public nest description, or null when unset.
+    type:
+      - string
+      - 'null'
+    maxLength: 2000
+  icon_url:
+    description: HTTPS URL of the nest icon, or null when unset.
+    type:
+      - string
+      - 'null'
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048
+  tags:
+    type: array
+    description: Public search tags copied from the nest well-known document.
+    maxItems: 10
+    uniqueItems: true
+    items:
+      type: string
+      minLength: 1
+      maxLength: 32
+      pattern: '^[a-z0-9][a-z0-9-]*$'
+  spec_version:
+    type: string
+    description: Protocol spec version advertised by the nest.
+    pattern: '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$'
+  public_key:
+    type: string
+    description: >-
+      Raw 32-byte Ed25519 nest identity public key, base64url without padding.
+      Clients MAY use it as a discovery hint but MUST verify the nest directly.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  api:
+    type: object
+    required:
+      - versions
+      - base_url
+    properties:
+      versions:
+        type: array
+        description: Supported REST API versions, highest first.
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^v[1-9]\d*$'
+      base_url:
+        type: string
+        format: uri
+        pattern: '^https?://'
+        maxLength: 2048
+  gateway:
+    type: object
+    required:
+      - versions
+      - url
+    properties:
+      versions:
+        type: array
+        description: Supported gateway versions, highest first.
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[1-9]\d*$'
+      url:
+        type: string
+        format: uri
+        pattern: '^wss?://'
+        maxLength: 2048
+  features:
+    $ref: ../common/features.yaml
+  limits:
+    $ref: ../common/limits.yaml
+  software:
+    $ref: ../common/software.yaml
+  status:
+    type: string
+    description: >-
+      `listed` and `unreachable` are public; `delisted` is visible only in admin
+      responses and returns 404 on public endpoints.
+    enum:
+      - listed
+      - unreachable
+      - delisted
+  verified_at:
+    description: Last successful full well-known verification.
+    $ref: ../common/timestamp.yaml
+  last_seen_at:
+    description: Last successful fetch of the nest well-known document.
+    $ref: ../common/timestamp.yaml
+  created_at:
+    $ref: ../common/timestamp.yaml
+  updated_at:
+    $ref: ../common/timestamp.yaml

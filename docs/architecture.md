@@ -107,9 +107,10 @@ log, settings, and the pending attachment deletion queue.
 
 - The public API is `/api/v1` and is additive-only. Never remove or rename a v1
   field.
-- The well-known document advertises API and gateway versions, feature flags,
-  limits, and the nest public key.
+- The well-known document at `/.well-known/huginn` advertises the pinned spec
+  version, API and gateway versions, feature flags, limits, software, and the
+  nest public key. `/.well-known/huginn-nest.json` is a deprecated alias.
 - The gateway shares the HTTP listener and negotiates its version in
   HELLO/IDENTIFY (N04).
-- The well-known shape is provisional until `huginn-protocol` P01 publishes the
-  schema; see `spec/README.md` and the hand-off in `docs/PROGRESS.md`.
+- The vendored `spec/` snapshot is authoritative; its source tag, commit, and
+  manifest hash are recorded in `SPEC_SOURCE`.

@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ChannelCreateDispatch
+description: >-
+  `channel.create` dispatch. Sent only to members who can view the new channel.
+  `d.data` is the committed Channel object returned by the REST API.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: channel.create
+          data:
+            $ref: ../../nest/channel.yaml

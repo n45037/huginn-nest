@@ -1,0 +1,10 @@
+{
+  "id": "att_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "message_id": null,
+  "filename": "test-only-image.png",
+  "content_type": "image/png",
+  "size_bytes": -1,
+  "width": 640,
+  "height": 480,
+  "url": "/api/v1/attachments/att_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+}

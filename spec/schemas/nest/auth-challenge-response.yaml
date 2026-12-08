@@ -1,0 +1,21 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: AuthChallengeResponse
+description: Response body for POST /api/v1/auth/challenge.
+type: object
+required:
+  - nest_id
+  - challenge
+  - expires_at
+properties:
+  nest_id:
+    type: string
+    description: Nest ID bound into the canonical signing bytes.
+    pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  challenge:
+    type: string
+    description: >-
+      32 random bytes, base64url without padding. Valid for 60 seconds and
+      single-use.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  expires_at:
+    $ref: ../common/timestamp.yaml

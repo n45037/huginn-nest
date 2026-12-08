@@ -1,0 +1,34 @@
+{
+  "voice_session_id": "test-only-voice-session-0001",
+  "channel_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "user_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "self_mute": false,
+  "self_deaf": false,
+  "self_video": false,
+  "self_stream": false,
+  "server_mute": false,
+  "server_deaf": false,
+  "polite": true,
+  "ice_servers": [
+    {
+      "urls": [
+        "stun:stun.example.test:3478"
+      ]
+    }
+  ],
+  "media": {
+    "audio_codecs": [
+      "opus"
+    ],
+    "video_codecs": [],
+    "opus": {
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "frame_duration_ms": 20,
+      "max_bitrate_bps": 64000,
+      "dtx": true,
+      "fec": true
+    }
+  },
+  "participants": []
+}

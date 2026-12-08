@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "The request body is invalid.",
+    "details": null
+  }
+}

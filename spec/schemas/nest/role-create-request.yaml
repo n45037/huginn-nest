@@ -1,0 +1,29 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoleCreateRequest
+description: >-
+  Request body for POST /api/v1/nest/roles. Requires MANAGE_ROLES or
+  ADMINISTRATOR. Unknown fields are ignored.
+type: object
+required:
+  - name
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  color:
+    description: Hex triplet, or null for no color.
+    type:
+      - string
+      - 'null'
+    pattern: '^#[0-9A-Fa-f]{6}$'
+  permissions:
+    $ref: ./permission-bitfield.yaml
+  position:
+    type: integer
+    minimum: 0
+    maximum: 1000
+  hoist:
+    type: boolean
+  mentionable:
+    type: boolean

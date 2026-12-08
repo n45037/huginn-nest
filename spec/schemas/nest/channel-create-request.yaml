@@ -1,0 +1,42 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ChannelCreateRequest
+description: >-
+  Request body for POST /api/v1/nest/channels. Requires MANAGE_CHANNELS or
+  ADMINISTRATOR. Unknown fields are ignored. The room must exist. Servers MUST
+  reject a `type` they do not support with `400 invalid_request`; the field is
+  not an enum so future types remain additive.
+type: object
+required:
+  - room_id
+  - type
+  - name
+properties:
+  room_id:
+    type: string
+    pattern: '^rm_[0-9A-HJKMNP-TV-Z]{26}$'
+  type:
+    type: string
+    description: Known v1 values are `text`, `voice`, and `video`.
+    minLength: 1
+    maxLength: 32
+    pattern: '^[a-z][a-z0-9_]*$'
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  topic:
+    description: Channel topic, or null when unset.
+    type:
+      - string
+      - 'null'
+    maxLength: 1024
+  position:
+    type: integer
+    minimum: 0
+    maximum: 1000
+  nsfw:
+    type: boolean
+  slowmode_seconds:
+    type: integer
+    minimum: 0
+    maximum: 21600

@@ -1,0 +1,28 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: UserSummary
+description: Public summary of a user. Never includes private key material.
+type: object
+required:
+  - id
+  - display_name
+  - avatar_url
+  - created_at
+properties:
+  id:
+    type: string
+    description: User ID with the usr_ prefix.
+    pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'
+  display_name:
+    type: string
+    minLength: 1
+    maxLength: 64
+  avatar_url:
+    description: HTTPS URL of the avatar, or null when unset.
+    type:
+      - string
+      - 'null'
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048
+  created_at:
+    $ref: ../common/timestamp.yaml

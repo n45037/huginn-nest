@@ -1,0 +1,14 @@
+{
+  "op": "DISPATCH",
+  "seq": 62,
+  "d": {
+    "event": "voice.state",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "self_mute": false,
+      "self_deaf": false,
+      "server_mute": false,
+      "server_deaf": false
+    }
+  }
+}

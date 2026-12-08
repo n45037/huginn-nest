@@ -34,9 +34,11 @@ type errorEnvelope struct {
 type apiError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
-	Details   any    `json:"details,omitempty"`
-	RequestID string `json:"request_id,omitempty"`
+	Details   any    `json:"details"`
+	RequestID string `json:"request_id"`
 }
+
+const requestBodyLimit = 1 << 20
 
 func errorCode(status int) string {
 	switch status {
@@ -54,13 +56,36 @@ func errorCode(status int) string {
 		return "conflict"
 	case fiber.StatusRequestEntityTooLarge:
 		return "payload_too_large"
+	case fiber.StatusUnsupportedMediaType:
+		return "unsupported_media_type"
+	case fiber.StatusUnprocessableEntity:
+		return "verification_failed"
 	case fiber.StatusTooManyRequests:
 		return "rate_limited"
 	case fiber.StatusServiceUnavailable:
 		return "unavailable"
 	default:
-		return "internal_error"
+		return "internal"
 	}
+}
+
+func errorDetails(status int) any {
+	if status == fiber.StatusRequestEntityTooLarge {
+		return map[string]any{"max_bytes": requestBodyLimit}
+	}
+	return nil
+}
+
+// writeAPIError emits the shared error envelope with an explicit protocol code.
+func writeAPIError(c fiber.Ctx, status int, code, message string, details any) error {
+	return c.Status(status).JSON(errorEnvelope{
+		Error: apiError{
+			Code:      code,
+			Message:   message,
+			Details:   details,
+			RequestID: requestid.FromContext(c),
+		},
+	})
 }
 
 func errorHandler(logger *slog.Logger) fiber.ErrorHandler {
@@ -83,12 +108,6 @@ func errorHandler(logger *slog.Logger) fiber.ErrorHandler {
 			message = http.StatusText(status)
 		}
 
-		return c.Status(status).JSON(errorEnvelope{
-			Error: apiError{
-				Code:      errorCode(status),
-				Message:   message,
-				RequestID: requestid.FromContext(c),
-			},
-		})
+		return writeAPIError(c, status, errorCode(status), message, errorDetails(status))
 	}
 }

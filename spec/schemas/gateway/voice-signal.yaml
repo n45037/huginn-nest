@@ -1,0 +1,141 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: GatewayVoiceSignal
+description: >-
+  Voice signaling frame. The client sends offer, answer, and ice; the server
+  sends offer, answer, ice, and error. This is not a dispatch, does not consume
+  a sequence number, and is not replayed by resume.
+type: object
+required:
+  - op
+  - d
+properties:
+  op:
+    const: VOICE_SIGNAL
+  d:
+    type: object
+    required:
+      - voice_session_id
+      - type
+    properties:
+      voice_session_id:
+        type: string
+        description: >-
+          Active voice session owned by the authenticated user. It is not a
+          credential.
+        minLength: 16
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._~-]+$'
+      type:
+        type: string
+        description: >-
+          Known v1 values are `offer`, `answer`, `ice`, and `error`. Clients
+          send the first three; only the server sends `error`.
+        enum:
+          - offer
+          - answer
+          - ice
+          - error
+      negotiation_id:
+        type: string
+        description: >-
+          Opaque identifier chosen by the offerer, unique per offer, and echoed
+          in the answer and ICE candidates.
+        minLength: 8
+        maxLength: 64
+        pattern: '^[A-Za-z0-9._~-]+$'
+      sdp:
+        type: string
+        description: SDP offer or answer body.
+        minLength: 1
+        maxLength: 262144
+      candidate:
+        description: >-
+          ICE candidate attribute and its SDP position, or null for
+          end-of-candidates.
+        oneOf:
+          - type: object
+            required:
+              - candidate
+            properties:
+              candidate:
+                type: string
+                description: >-
+                  ICE candidate attribute string without the `a=` prefix.
+                minLength: 1
+                maxLength: 2048
+              sdp_mid:
+                type:
+                  - string
+                  - 'null'
+                maxLength: 64
+              sdp_mline_index:
+                type:
+                  - integer
+                  - 'null'
+                minimum: 0
+                maximum: 255
+              username_fragment:
+                type:
+                  - string
+                  - 'null'
+                maxLength: 256
+          - type: 'null'
+      code:
+        type: string
+        description: >-
+          Machine-readable signaling error code. Known v1 values are listed in
+          `docs/media.md`; clients use `fatal` for unknown codes.
+        pattern: '^[a-z][a-z0-9_]*$'
+        maxLength: 64
+      message:
+        type: string
+        description: Human-readable error text. Not a stable API.
+        minLength: 1
+        maxLength: 1024
+      fatal:
+        type: boolean
+        description: >-
+          True when the voice session is over and the client must leave or
+          join again.
+    allOf:
+      - if:
+          properties:
+            type:
+              const: offer
+          required:
+            - type
+        then:
+          required:
+            - negotiation_id
+            - sdp
+      - if:
+          properties:
+            type:
+              const: answer
+          required:
+            - type
+        then:
+          required:
+            - negotiation_id
+            - sdp
+      - if:
+          properties:
+            type:
+              const: ice
+          required:
+            - type
+        then:
+          required:
+            - negotiation_id
+            - candidate
+      - if:
+          properties:
+            type:
+              const: error
+          required:
+            - type
+        then:
+          required:
+            - code
+            - message
+            - fatal

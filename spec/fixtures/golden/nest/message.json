@@ -1,0 +1,48 @@
+{
+  "id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "author": {
+    "id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "display_name": "Ada Example",
+    "avatar_url": null,
+    "created_at": "2026-12-08T12:00:00.000Z"
+  },
+  "content": "Hello from the fixture.",
+  "embeds": [
+    {
+      "type": "gif",
+      "provider": "klipy",
+      "provider_id": "test-only-gif-0001",
+      "url": "https://static2.klipy.example.test/full/test-only-gif-0001.gif",
+      "preview_url": "https://static2.klipy.example.test/preview/test-only-gif-0001.webp",
+      "width": 480,
+      "height": 270,
+      "title": "excited",
+      "rating": "pg"
+    }
+  ],
+  "attachments": [
+    {
+      "id": "att_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "message_id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "filename": "test-only-image.png",
+      "content_type": "image/png",
+      "size_bytes": 20480,
+      "width": 640,
+      "height": 480,
+      "url": "/api/v1/attachments/att_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    }
+  ],
+  "reactions": [
+    {
+      "emoji": "👍",
+      "count": 3,
+      "me": true
+    }
+  ],
+  "mentions": [],
+  "reply_to": null,
+  "mention_everyone": false,
+  "created_at": "2026-12-08T12:00:00.000Z",
+  "edited_at": null
+}

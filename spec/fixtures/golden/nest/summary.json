@@ -1,0 +1,7 @@
+{
+  "id": "nst_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "name": "Example Nest",
+  "description": "A test-only nest used in fixtures.",
+  "icon_url": "https://nest.example.test/icon.png",
+  "public_url": "https://nest.example.test"
+}

@@ -1,0 +1,24 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockReportCreateRequest
+description: >-
+  Request body for POST /api/v1/nests/{nest_id}/reports. Reports are public
+  input and never carry reporter identity in the request or response.
+type: object
+required:
+  - reason
+properties:
+  reason:
+    type: string
+    description: >-
+      Lowercase snake_case reason token. Known v1 values are `spam`,
+      `harassment`, `illegal_content`, `impersonation`, `malware`, and `other`.
+      Unknown tokens are accepted.
+    minLength: 1
+    maxLength: 64
+    pattern: '^[a-z][a-z0-9_]*$'
+  details:
+    description: Optional free-form details, or null when omitted.
+    type:
+      - string
+      - 'null'
+    maxLength: 2000

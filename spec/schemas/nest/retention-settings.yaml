@@ -1,0 +1,30 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RetentionSettings
+description: >-
+  Global message retention configuration. Disabled by default. The limit is soft
+  and applies across all channels; see docs/retention.md.
+type: object
+required:
+  - enabled
+  - max_messages
+  - batch_size
+  - check_interval_ms
+properties:
+  enabled:
+    type: boolean
+    description: Whether the retention worker evicts messages.
+  max_messages:
+    type: integer
+    description: Target maximum number of messages across the whole nest.
+    minimum: 100
+    maximum: 1000000000
+  batch_size:
+    type: integer
+    description: Number of oldest messages deleted per eviction batch.
+    minimum: 1
+    maximum: 10000
+  check_interval_ms:
+    type: integer
+    description: Minimum delay between retention worker passes.
+    minimum: 1000
+    maximum: 3600000

@@ -1,0 +1,9 @@
+{
+  "op": "VOICE_SIGNAL",
+  "d": {
+    "voice_session_id": "test-only-voice-session-0001",
+    "type": "offer",
+    "negotiation_id": "test-only-negotiation-0001",
+    "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\na=rtcp-mux\r\na=ice-ufrag:testonlyufrag\r\na=ice-pwd:testonlyicepassword000000000000\r\na=fingerprint:sha-256 00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF\r\na=setup:actpass\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 useinbandfec=1\r\na=sendrecv\r\n"
+  }
+}

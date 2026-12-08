@@ -1,0 +1,51 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockSignedAction
+description: >-
+  Signed request body for flock registration, update, and delete. The signature
+  is Ed25519 over the canonical bytes in docs/flock.md section 4:
+  `huginn-flock-v1\n{action}\n{nest_id}\n{url}\n{challenge}\n{timestamp}` with
+  no trailing newline. The endpoint action and path nest_id must match the body.
+type: object
+required:
+  - nest_id
+  - action
+  - url
+  - public_key
+  - challenge
+  - timestamp
+  - signature
+properties:
+  nest_id:
+    type: string
+    pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  action:
+    type: string
+    description: Must match the endpoint and the challenge.
+    enum:
+      - register
+      - update
+      - delete
+  url:
+    type: string
+    description: Exact canonical nest URL carried in the canonical bytes.
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048
+  public_key:
+    type: string
+    description: >-
+      Raw 32-byte Ed25519 nest identity public key, base64url without padding.
+      Must match the well-known document for register and update.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  challenge:
+    type: string
+    description: Challenge from POST /api/v1/challenges.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  timestamp:
+    $ref: ../common/timestamp.yaml
+  signature:
+    type: string
+    description: >-
+      Raw 64-byte Ed25519 signature, base64url without padding. Test-only in
+      examples.
+    pattern: '^[A-Za-z0-9_-]{86}$'

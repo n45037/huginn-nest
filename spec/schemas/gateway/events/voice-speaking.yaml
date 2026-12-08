@@ -1,0 +1,36 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceSpeakingDispatch
+description: >-
+  `voice.speaking` dispatch. Advisory transition event: true when a member
+  starts speaking, false when they stop. The lasting roster record is
+  `voice.state`.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: voice.speaking
+          data:
+            type: object
+            required:
+              - channel_id
+              - user_id
+              - speaking
+            properties:
+              channel_id:
+                type: string
+                description: Voice or video channel ID with the chn_ prefix.
+                pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+              user_id:
+                type: string
+                description: User ID with the usr_ prefix.
+                pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'
+              speaking:
+                type: boolean
+                description: True when speaking started, false when it stopped.

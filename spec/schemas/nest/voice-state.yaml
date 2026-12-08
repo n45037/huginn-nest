@@ -1,0 +1,53 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceState
+description: >-
+  A member's voice roster record. The `voice.state` gateway event uses this
+  object as its data payload. A null `channel_id` means the member left voice;
+  roster responses always use the channel's non-null ID.
+type: object
+required:
+  - channel_id
+  - user_id
+  - self_mute
+  - self_deaf
+  - server_mute
+  - server_deaf
+properties:
+  channel_id:
+    description: Voice or video channel ID, or null when the member left voice.
+    type:
+      - string
+      - 'null'
+    pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+  user_id:
+    type: string
+    description: User ID with the usr_ prefix.
+    pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'
+  self_mute:
+    type: boolean
+    description: Whether the member muted their own microphone.
+  self_deaf:
+    type: boolean
+    description: Whether the member deafened their own audio.
+  server_mute:
+    type: boolean
+    description: Whether a moderator muted the member.
+  server_deaf:
+    type: boolean
+    description: Whether a moderator deafened the member.
+  voice_session_id:
+    type: string
+    description: >-
+      Opaque identifier of the member's current voice session. It is not a
+      credential and is omitted when the member is not in voice.
+    minLength: 16
+    maxLength: 128
+    pattern: '^[A-Za-z0-9._~-]+$'
+  self_video:
+    type: boolean
+    default: false
+    description: Whether the member is publishing a camera track.
+  self_stream:
+    type: boolean
+    default: false
+    description: Whether the member is publishing a screen-share track.

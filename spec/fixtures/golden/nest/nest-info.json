@@ -1,0 +1,30 @@
+{
+  "nest": {
+    "id": "nst_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "name": "Example Nest",
+    "description": "A test-only nest used in fixtures.",
+    "icon_url": "https://nest.example.test/icon.png",
+    "public_url": "https://nest.example.test"
+  },
+  "stats": {
+    "members": 42,
+    "online": 7
+  },
+  "features": {
+    "media": true,
+    "voice": true,
+    "video": false,
+    "search": false,
+    "flock_registration": true
+  },
+  "api_versions": [
+    "v1"
+  ],
+  "gateway_versions": [
+    "1"
+  ],
+  "limits": {
+    "message_length": 4000,
+    "attachment_mb": 25
+  }
+}

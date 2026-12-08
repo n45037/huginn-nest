@@ -1,0 +1,26 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoleDeleteDispatch
+description: >-
+  `role.delete` dispatch. Clients remove the role from cached members. The
+  default @everyone role cannot be deleted.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: role.delete
+          data:
+            type: object
+            required:
+              - role_id
+            properties:
+              role_id:
+                type: string
+                description: Role ID with the role_ prefix.
+                pattern: '^role_[0-9A-HJKMNP-TV-Z]{26}$'

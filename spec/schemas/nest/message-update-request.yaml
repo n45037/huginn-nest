@@ -1,0 +1,21 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessageUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/channels/{channel_id}/messages/{message_id}.
+  Authors may edit their own messages; members with MANAGE_MESSAGES may edit any
+  message. Attachments cannot be changed by an edit.
+type: object
+minProperties: 1
+properties:
+  content:
+    type: string
+    description: >-
+      Replacement text. Limited by the smaller of 4000 code points and the
+      nest's advertised `limits.message_length`. May be empty only when embeds
+      are also supplied.
+    maxLength: 4000
+  embeds:
+    type: array
+    maxItems: 10
+    items:
+      $ref: ./embed.yaml

@@ -1,0 +1,10 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Timestamp
+description: >-
+  RFC 3339 timestamp in UTC with exactly millisecond precision. Clients should
+  still parse the general RFC 3339 grammar.
+type: string
+format: date-time
+pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+examples:
+  - '2026-12-08T12:00:00.000Z'

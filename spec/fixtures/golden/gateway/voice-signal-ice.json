@@ -1,0 +1,14 @@
+{
+  "op": "VOICE_SIGNAL",
+  "d": {
+    "voice_session_id": "test-only-voice-session-0001",
+    "type": "ice",
+    "negotiation_id": "test-only-negotiation-0001",
+    "candidate": {
+      "candidate": "candidate:1 1 UDP 2122260223 192.0.2.10 54400 typ host",
+      "sdp_mid": "0",
+      "sdp_mline_index": 0,
+      "username_fragment": "testonlyufrag"
+    }
+  }
+}

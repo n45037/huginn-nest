@@ -1,0 +1,18 @@
+{
+  "audio_codecs": [
+    "opus"
+  ],
+  "video_codecs": [
+    "vp8",
+    "vp9"
+  ],
+  "opus": {
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "frame_duration_ms": 20,
+    "max_bitrate_bps": 64000,
+    "dtx": true,
+    "fec": true
+  },
+  "max_participants": 50
+}

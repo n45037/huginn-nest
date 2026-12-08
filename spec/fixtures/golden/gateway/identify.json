@@ -1,0 +1,11 @@
+{
+  "op": "IDENTIFY",
+  "d": {
+    "token": "test-only-access-token-0001",
+    "gateway_version": "1",
+    "capabilities": [
+      "media.v1",
+      "zstd"
+    ]
+  }
+}

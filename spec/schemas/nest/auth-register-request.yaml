@@ -1,0 +1,55 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: AuthRegisterRequest
+description: >-
+  Request body for POST /api/v1/auth/register. The client proves possession of
+  the Ed25519 private key with a challenge issued for the same public key, then
+  supplies the initial per-nest profile. Registration creates the account once;
+  later sessions use POST /api/v1/auth/verify.
+type: object
+required:
+  - public_key
+  - challenge
+  - signature
+  - username
+properties:
+  public_key:
+    type: string
+    description: >-
+      Raw 32-byte Ed25519 public key, base64url without padding. The same key
+      must have requested the challenge.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  challenge:
+    type: string
+    description: >-
+      Challenge returned by POST /api/v1/auth/challenge for this public key.
+      Single-use and valid for 60 seconds.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  signature:
+    type: string
+    description: >-
+      Raw 64-byte Ed25519 signature over the canonical auth byte string,
+      base64url without padding. Test-only in examples.
+    pattern: '^[A-Za-z0-9_-]{86}$'
+  username:
+    type: string
+    description: >-
+      Unique, case-insensitive handle within this nest. Stored lowercase.
+      Letters are limited to a-z. Dots, dashes, and underscores may appear
+      between the first and last characters.
+    minLength: 2
+    maxLength: 32
+    pattern: '^[a-z0-9](?:[a-z0-9_.-]{0,30}[a-z0-9])?$'
+  display_name:
+    type: string
+    description: Display name shown in the UI. Defaults to the username when absent.
+    minLength: 1
+    maxLength: 64
+  invite_code:
+    type: string
+    description: >-
+      Invite code required when the nest does not allow open registration.
+      Consumed atomically with account creation.
+    minLength: 1
+    maxLength: 128
+    pattern: '^[A-Za-z0-9_-]+$'
+additionalProperties: true

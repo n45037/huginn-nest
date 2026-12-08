@@ -1,0 +1,29 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ChannelUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/nest/channels/{channel_id}. Requires
+  MANAGE_CHANNELS or ADMINISTRATOR. Omitting a field leaves it unchanged. The
+  owning room and the channel type cannot be changed in v1.
+type: object
+minProperties: 1
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  topic:
+    description: Channel topic, or null to clear it.
+    type:
+      - string
+      - 'null'
+    maxLength: 1024
+  position:
+    type: integer
+    minimum: 0
+    maximum: 1000
+  nsfw:
+    type: boolean
+  slowmode_seconds:
+    type: integer
+    minimum: 0
+    maximum: 21600

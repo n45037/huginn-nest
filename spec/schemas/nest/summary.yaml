@@ -1,0 +1,39 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: NestSummary
+description: Public metadata for one nest.
+type: object
+required:
+  - id
+  - name
+  - description
+  - icon_url
+  - public_url
+properties:
+  id:
+    type: string
+    description: Nest ID with the nst_ prefix.
+    pattern: '^nst_[0-9A-HJKMNP-TV-Z]{26}$'
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  description:
+    description: Short public description, or null when unset.
+    type:
+      - string
+      - 'null'
+    maxLength: 2000
+  icon_url:
+    description: HTTPS URL of the nest icon, or null when unset.
+    type:
+      - string
+      - 'null'
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048
+  public_url:
+    type: string
+    description: Canonical HTTPS URL of the nest.
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048

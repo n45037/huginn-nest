@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessageCreateDispatch
+description: >-
+  `message.create` dispatch. `d.data` is the committed Message object returned
+  by the REST API, including embeds, attachments, mentions, and reactions.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: message.create
+          data:
+            $ref: ../../nest/message.yaml

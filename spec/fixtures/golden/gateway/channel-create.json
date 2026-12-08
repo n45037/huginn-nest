@@ -1,0 +1,18 @@
+{
+  "op": "DISPATCH",
+  "seq": 52,
+  "d": {
+    "event": "channel.create",
+    "data": {
+      "id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "room_id": "rm_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "type": "text",
+      "name": "general",
+      "topic": null,
+      "position": 0,
+      "nsfw": false,
+      "slowmode_seconds": 0,
+      "created_at": "2026-12-08T12:00:00.000Z"
+    }
+  }
+}

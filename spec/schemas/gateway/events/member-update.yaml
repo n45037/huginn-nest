@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MemberUpdateDispatch
+description: >-
+  `member.update` dispatch. Covers nickname, role assignment, and timeout
+  changes. `d.data` is the full replacement Member object.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: member.update
+          data:
+            $ref: ../../nest/member.yaml

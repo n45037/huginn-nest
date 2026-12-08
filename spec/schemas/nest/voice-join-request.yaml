@@ -1,0 +1,23 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceJoinRequest
+description: >-
+  Optional request body for POST /api/v1/channels/{channel_id}/voice. Omitted
+  flags default to false. `self_video` and `self_stream` require STREAM.
+type: object
+properties:
+  self_mute:
+    type: boolean
+    default: false
+    description: Start with the microphone muted.
+  self_deaf:
+    type: boolean
+    default: false
+    description: Start with incoming audio deafened.
+  self_video:
+    type: boolean
+    default: false
+    description: Start publishing a camera track.
+  self_stream:
+    type: boolean
+    default: false
+    description: Start publishing a screen-share track.

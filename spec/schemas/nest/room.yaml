@@ -1,0 +1,25 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Room
+description: A grouping of channels inside one nest.
+type: object
+required:
+  - id
+  - name
+  - position
+  - created_at
+properties:
+  id:
+    type: string
+    description: Room ID with the rm_ prefix.
+    pattern: '^rm_[0-9A-HJKMNP-TV-Z]{26}$'
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  position:
+    type: integer
+    description: Ordering position. Lower values are displayed first.
+    minimum: 0
+    maximum: 1000
+  created_at:
+    $ref: ../common/timestamp.yaml

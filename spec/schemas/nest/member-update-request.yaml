@@ -1,0 +1,16 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MemberUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/nest/members/{user_id}. A member may update
+  their own nickname; changing another member's nickname requires MANAGE_ROLES
+  or ADMINISTRATOR. Role assignment and moderation are added later.
+type: object
+minProperties: 1
+properties:
+  nickname:
+    description: New nickname, or null to clear it.
+    type:
+      - string
+      - 'null'
+    minLength: 1
+    maxLength: 64

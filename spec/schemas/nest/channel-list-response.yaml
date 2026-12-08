@@ -1,0 +1,16 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ChannelListResponse
+description: >-
+  Paged list of channels visible to the authenticated member. Hidden channels
+  are omitted rather than returned with an error.
+type: object
+required:
+  - items
+  - page
+properties:
+  items:
+    type: array
+    items:
+      $ref: ./channel.yaml
+  page:
+    $ref: ../common/page.yaml

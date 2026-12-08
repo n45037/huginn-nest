@@ -1,0 +1,29 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: GatewayHeartbeat
+description: >-
+  Liveness message in both directions. Server heartbeats carry `seq`; client
+  acknowledgements carry `ack_seq`. Either or both may be present.
+type: object
+required:
+  - op
+  - d
+properties:
+  op:
+    const: HEARTBEAT
+  d:
+    type: object
+    description: At least one of `seq` or `ack_seq` is required.
+    anyOf:
+      - required:
+          - seq
+      - required:
+          - ack_seq
+    properties:
+      seq:
+        type: integer
+        minimum: 0
+        description: Latest dispatch sequence known to the sender.
+      ack_seq:
+        type: integer
+        minimum: 0
+        description: Highest dispatch sequence processed by the client.

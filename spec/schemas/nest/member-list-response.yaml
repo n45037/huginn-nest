@@ -1,0 +1,14 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MemberListResponse
+description: Paged list of nest members ordered by join time.
+type: object
+required:
+  - items
+  - page
+properties:
+  items:
+    type: array
+    items:
+      $ref: ./member.yaml
+  page:
+    $ref: ../common/page.yaml

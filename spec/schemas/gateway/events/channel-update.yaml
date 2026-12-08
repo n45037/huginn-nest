@@ -1,0 +1,18 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ChannelUpdateDispatch
+description: >-
+  `channel.update` dispatch. `d.data` is the full replacement Channel object.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: channel.update
+          data:
+            $ref: ../../nest/channel.yaml

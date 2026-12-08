@@ -1,0 +1,17 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoomCreateRequest
+description: >-
+  Request body for POST /api/v1/nest/rooms. Requires MANAGE_CHANNELS or
+  ADMINISTRATOR. Unknown fields are ignored.
+type: object
+required:
+  - name
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  position:
+    type: integer
+    minimum: 0
+    maximum: 1000

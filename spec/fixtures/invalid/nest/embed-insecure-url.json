@@ -1,0 +1,11 @@
+{
+  "type": "gif",
+  "provider": "klipy",
+  "provider_id": "test-only-gif-0001",
+  "url": "http://insecure.example.test/gif.gif",
+  "preview_url": "https://static2.klipy.example.test/preview/test-only-gif-0001.webp",
+  "width": 480,
+  "height": 270,
+  "title": "excited",
+  "rating": "pg"
+}

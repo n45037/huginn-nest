@@ -1,0 +1,18 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoomUpdateDispatch
+description: >-
+  `room.update` dispatch. `d.data` is the full replacement Room object.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: room.update
+          data:
+            $ref: ../../nest/room.yaml

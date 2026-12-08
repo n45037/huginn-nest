@@ -1,0 +1,44 @@
+{
+  "nest_id": "nst_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "url": "https://nest.example.test",
+  "name": "Example Nest",
+  "description": "A test-only nest used in fixtures.",
+  "icon_url": "https://nest.example.test/icon.png",
+  "tags": [
+    "gaming",
+    "community"
+  ],
+  "spec_version": "1.0.0-rc.1",
+  "public_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  "api": {
+    "versions": [
+      "v1"
+    ],
+    "base_url": "https://nest.example.test/api/v1"
+  },
+  "gateway": {
+    "versions": [
+      "1"
+    ],
+    "url": "wss://nest.example.test/gateway/v1"
+  },
+  "features": {
+    "media": true,
+    "voice": true,
+    "video": false,
+    "flock_registration": true
+  },
+  "limits": {
+    "message_length": 4000,
+    "attachment_mb": 25
+  },
+  "software": {
+    "name": "huginn-nest",
+    "version": "0.1.0"
+  },
+  "status": "listed",
+  "verified_at": "2026-12-08T12:00:00.000Z",
+  "last_seen_at": "2026-12-08T12:15:00.000Z",
+  "created_at": "2026-12-08T12:00:00.000Z",
+  "updated_at": "2026-12-08T12:15:00.000Z"
+}

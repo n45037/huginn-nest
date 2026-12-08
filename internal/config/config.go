@@ -21,6 +21,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -53,6 +54,7 @@ type Config struct {
 	Env             string   `toml:"env"`
 	Host            string   `toml:"host"`
 	Port            int      `toml:"port"`
+	PublicURL       string   `toml:"public_url"`
 	Name            string   `toml:"name"`
 	Description     string   `toml:"description"`
 	DataDir         string   `toml:"data_dir"`
@@ -73,6 +75,7 @@ func Defaults() Config {
 		Env:             "development",
 		Host:            "0.0.0.0",
 		Port:            8080,
+		PublicURL:       "http://localhost:8080",
 		Name:            "Huginn Nest",
 		Description:     "A self-hosted Huginn community.",
 		DataDir:         "./data",
@@ -101,6 +104,7 @@ func Load(path string) (Config, error) {
 	if err := applyEnv(&cfg); err != nil {
 		return Config{}, err
 	}
+	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.PublicURL), "/")
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -143,6 +147,7 @@ func applyEnv(cfg *Config) error {
 	setString("HUGINN_ENV", &cfg.Env)
 	setString("HUGINN_HOST", &cfg.Host)
 	setInt("HUGINN_PORT", &cfg.Port)
+	setString("HUGINN_PUBLIC_URL", &cfg.PublicURL)
 	setString("HUGINN_NAME", &cfg.Name)
 	setString("HUGINN_DESCRIPTION", &cfg.Description)
 	setString("HUGINN_DATA_DIR", &cfg.DataDir)
@@ -171,8 +176,11 @@ func (c Config) Validate() error {
 	if len(c.Name) > 100 {
 		errs = append(errs, errors.New("name must be at most 100 characters"))
 	}
-	if len(c.Description) > 500 {
-		errs = append(errs, errors.New("description must be at most 500 characters"))
+	if len(c.Description) > 2000 {
+		errs = append(errs, errors.New("description must be at most 2000 characters"))
+	}
+	if err := validatePublicURL(c.PublicURL); err != nil {
+		errs = append(errs, err)
 	}
 	if strings.TrimSpace(c.DataDir) == "" {
 		errs = append(errs, errors.New("data_dir must not be empty"))
@@ -204,6 +212,26 @@ func (c Config) Validate() error {
 // Address returns the host:port the server binds to.
 func (c Config) Address() string {
 	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+}
+
+func validatePublicURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("public_url is not a valid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("public_url must use http or https")
+	}
+	if u.Host == "" {
+		return errors.New("public_url must include a host")
+	}
+	if u.User != nil {
+		return errors.New("public_url must not include user information")
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("public_url must not include a query or fragment")
+	}
+	return nil
 }
 
 // DatabasePath returns the SQLite database path inside the data directory.

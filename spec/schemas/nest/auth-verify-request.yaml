@@ -1,0 +1,23 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: AuthVerifyRequest
+description: >-
+  Request body for POST /api/v1/auth/verify. The signature is Ed25519 over
+  HUGINN-AUTH-V1, nest_id, and challenge as defined in docs/conventions.md.
+type: object
+required:
+  - public_key
+  - challenge
+  - signature
+properties:
+  public_key:
+    type: string
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  challenge:
+    type: string
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  signature:
+    type: string
+    description: >-
+      Raw 64-byte Ed25519 signature, base64url without padding. Test-only in
+      examples.
+    pattern: '^[A-Za-z0-9_-]{86}$'

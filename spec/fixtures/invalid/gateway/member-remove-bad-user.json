@@ -1,0 +1,10 @@
+{
+  "op": "DISPATCH",
+  "seq": 57,
+  "d": {
+    "event": "member.remove",
+    "data": {
+      "user_id": "usr_bad"
+    }
+  }
+}

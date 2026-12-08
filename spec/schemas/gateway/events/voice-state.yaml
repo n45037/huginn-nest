@@ -1,0 +1,21 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: VoiceStateDispatch
+description: >-
+  `voice.state` dispatch. A null `channel_id` means the member left voice. The
+  payload is the shared `VoiceState` record used by the REST roster. Signaling
+  and SDP are defined by `VOICE_SIGNAL` in P04; this event is the lasting
+  roster state.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: voice.state
+          data:
+            $ref: ../../nest/voice-state.yaml

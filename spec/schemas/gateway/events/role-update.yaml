@@ -1,0 +1,18 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RoleUpdateDispatch
+description: >-
+  `role.update` dispatch. `d.data` is the full replacement Role object.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: role.update
+          data:
+            $ref: ../../nest/role.yaml

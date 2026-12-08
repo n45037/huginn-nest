@@ -1,0 +1,464 @@
+# Fixture contract manifest.
+#
+# Every schema under schemas/ MUST appear here with at least one golden fixture.
+# Invalid fixtures MUST fail validation. The paths are relative to this
+# repository's root. `make fixtures` checks both directions and refuses to pass
+# if a schema is not covered.
+
+fixtures:
+  - schema: schemas/common/error.yaml
+    golden:
+      - fixtures/golden/common/error.json
+    invalid:
+      - fixtures/invalid/common/error-missing-request-id.json
+  - schema: schemas/common/timestamp.yaml
+    golden:
+      - fixtures/golden/common/timestamp.json
+    invalid:
+      - fixtures/invalid/common/timestamp-no-milliseconds.json
+  - schema: schemas/common/features.yaml
+    golden:
+      - fixtures/golden/common/features.json
+    invalid:
+      - fixtures/invalid/common/features-not-boolean.json
+  - schema: schemas/common/page.yaml
+    golden:
+      - fixtures/golden/common/page.json
+    invalid:
+      - fixtures/invalid/common/page-missing-has-more.json
+  - schema: schemas/common/limits.yaml
+    golden:
+      - fixtures/golden/common/limits.json
+    invalid:
+      - fixtures/invalid/common/limits-negative-message-length.json
+  - schema: schemas/common/software.yaml
+    golden:
+      - fixtures/golden/common/software.json
+    invalid:
+      - fixtures/invalid/common/software-missing-version.json
+  - schema: schemas/nest/summary.yaml
+    golden:
+      - fixtures/golden/nest/summary.json
+  - schema: schemas/nest/well-known.yaml
+    golden:
+      - fixtures/golden/nest/well-known.json
+    invalid:
+      - fixtures/invalid/nest/well-known-missing-gateway.json
+      - fixtures/invalid/nest/well-known-flock-registration-missing-key.json
+  - schema: schemas/flock/well-known.yaml
+    golden:
+      - fixtures/golden/flock/well-known.json
+    invalid:
+      - fixtures/invalid/flock/well-known-missing-flock.json
+  - schema: schemas/flock/challenge-request.yaml
+    golden:
+      - fixtures/golden/flock/challenge-request.json
+    invalid:
+      - fixtures/invalid/flock/challenge-request-bad-action.json
+      - fixtures/invalid/flock/challenge-request-insecure-url.json
+  - schema: schemas/flock/challenge.yaml
+    golden:
+      - fixtures/golden/flock/challenge.json
+    invalid:
+      - fixtures/invalid/flock/challenge-bad-challenge.json
+  - schema: schemas/flock/signed-action.yaml
+    golden:
+      - fixtures/golden/flock/signed-action-register.json
+      - fixtures/golden/flock/signed-action-delete.json
+    invalid:
+      - fixtures/invalid/flock/signed-action-bad-signature.json
+      - fixtures/invalid/flock/signed-action-missing-challenge.json
+      - fixtures/invalid/flock/signed-action-insecure-url.json
+  - schema: schemas/flock/listing.yaml
+    golden:
+      - fixtures/golden/flock/listing.json
+    invalid:
+      - fixtures/invalid/flock/listing-bad-status.json
+      - fixtures/invalid/flock/listing-bad-nest-id.json
+  - schema: schemas/flock/listing-list-response.yaml
+    golden:
+      - fixtures/golden/flock/listing-list-response.json
+    invalid:
+      - fixtures/invalid/flock/listing-list-response-missing-page.json
+  - schema: schemas/flock/report-create-request.yaml
+    golden:
+      - fixtures/golden/flock/report-create-request.json
+    invalid:
+      - fixtures/invalid/flock/report-create-request-empty-reason.json
+      - fixtures/invalid/flock/report-create-request-bad-reason.json
+  - schema: schemas/flock/report.yaml
+    golden:
+      - fixtures/golden/flock/report.json
+    invalid:
+      - fixtures/invalid/flock/report-bad-id.json
+      - fixtures/invalid/flock/report-bad-status.json
+  - schema: schemas/flock/report-list-response.yaml
+    golden:
+      - fixtures/golden/flock/report-list-response.json
+    invalid:
+      - fixtures/invalid/flock/report-list-response-missing-page.json
+  - schema: schemas/flock/report-update-request.yaml
+    golden:
+      - fixtures/golden/flock/report-update-request.json
+    invalid:
+      - fixtures/invalid/flock/report-update-request-bad-status.json
+  - schema: schemas/flock/admin-listing-update-request.yaml
+    golden:
+      - fixtures/golden/flock/admin-listing-update-request.json
+    invalid:
+      - fixtures/invalid/flock/admin-listing-update-request-missing-listed.json
+  - schema: schemas/nest/auth-challenge-request.yaml
+    golden:
+      - fixtures/golden/nest/auth-challenge-request.json
+    invalid:
+      - fixtures/invalid/nest/auth-challenge-request-short-key.json
+  - schema: schemas/nest/auth-challenge-response.yaml
+    golden:
+      - fixtures/golden/nest/auth-challenge-response.json
+    invalid:
+      - fixtures/invalid/nest/auth-challenge-response-wrong-id-prefix.json
+  - schema: schemas/nest/auth-register-request.yaml
+    golden:
+      - fixtures/golden/nest/auth-register-request.json
+    invalid:
+      - fixtures/invalid/nest/auth-register-request-bad-username.json
+      - fixtures/invalid/nest/auth-register-request-bad-invite.json
+  - schema: schemas/nest/auth-verify-request.yaml
+    golden:
+      - fixtures/golden/nest/auth-verify-request.json
+    invalid:
+      - fixtures/invalid/nest/auth-verify-request-bad-signature.json
+  - schema: schemas/nest/token-pair.yaml
+    golden:
+      - fixtures/golden/nest/token-pair.json
+    invalid:
+      - fixtures/invalid/nest/token-pair-wrong-token-type.json
+  - schema: schemas/nest/auth-refresh-request.yaml
+    golden:
+      - fixtures/golden/nest/auth-refresh-request.json
+  - schema: schemas/nest/auth-logout-request.yaml
+    golden:
+      - fixtures/golden/nest/auth-logout-request.json
+  - schema: schemas/nest/user-summary.yaml
+    golden:
+      - fixtures/golden/nest/user-summary.json
+  - schema: schemas/nest/nest-info.yaml
+    golden:
+      - fixtures/golden/nest/nest-info.json
+    invalid:
+      - fixtures/invalid/nest/nest-info-negative-count.json
+  - schema: schemas/nest/user-profile.yaml
+    golden:
+      - fixtures/golden/nest/user-profile.json
+    invalid:
+      - fixtures/invalid/nest/user-profile-bad-id.json
+  - schema: schemas/nest/user-update-request.yaml
+    golden:
+      - fixtures/golden/nest/user-update-request.json
+    invalid:
+      - fixtures/invalid/nest/user-update-empty.json
+  - schema: schemas/nest/permission-bitfield.yaml
+    golden:
+      - fixtures/golden/nest/permission-bitfield.json
+    invalid:
+      - fixtures/invalid/nest/permission-bitfield-negative.json
+  - schema: schemas/nest/role.yaml
+    golden:
+      - fixtures/golden/nest/role.json
+    invalid:
+      - fixtures/invalid/nest/role-bad-color.json
+  - schema: schemas/nest/role-create-request.yaml
+    golden:
+      - fixtures/golden/nest/role-create-request.json
+    invalid:
+      - fixtures/invalid/nest/role-create-request-missing-name.json
+  - schema: schemas/nest/role-update-request.yaml
+    golden:
+      - fixtures/golden/nest/role-update-request.json
+  - schema: schemas/nest/role-list-response.yaml
+    golden:
+      - fixtures/golden/nest/role-list-response.json
+  - schema: schemas/nest/member.yaml
+    golden:
+      - fixtures/golden/nest/member.json
+    invalid:
+      - fixtures/invalid/nest/member-bad-role-prefix.json
+  - schema: schemas/nest/member-update-request.yaml
+    golden:
+      - fixtures/golden/nest/member-update-request.json
+  - schema: schemas/nest/member-list-response.yaml
+    golden:
+      - fixtures/golden/nest/member-list-response.json
+  - schema: schemas/nest/nest-update-request.yaml
+    golden:
+      - fixtures/golden/nest/nest-update-request.json
+    invalid:
+      - fixtures/invalid/nest/nest-update-request-empty.json
+  - schema: schemas/nest/retention-settings.yaml
+    golden:
+      - fixtures/golden/nest/retention-settings.json
+    invalid:
+      - fixtures/invalid/nest/retention-negative-max.json
+  - schema: schemas/nest/retention-status.yaml
+    golden:
+      - fixtures/golden/nest/retention-status.json
+  - schema: schemas/nest/retention-update-request.yaml
+    golden:
+      - fixtures/golden/nest/retention-update-request.json
+    invalid:
+      - fixtures/invalid/nest/retention-update-request-empty.json
+  - schema: schemas/nest/room.yaml
+    golden:
+      - fixtures/golden/nest/room.json
+    invalid:
+      - fixtures/invalid/nest/room-empty-name.json
+  - schema: schemas/nest/room-create-request.yaml
+    golden:
+      - fixtures/golden/nest/room-create-request.json
+  - schema: schemas/nest/room-update-request.yaml
+    golden:
+      - fixtures/golden/nest/room-update-request.json
+  - schema: schemas/nest/room-list-response.yaml
+    golden:
+      - fixtures/golden/nest/room-list-response.json
+  - schema: schemas/nest/channel.yaml
+    golden:
+      - fixtures/golden/nest/channel.json
+    invalid:
+      - fixtures/invalid/nest/channel-bad-room-prefix.json
+      - fixtures/invalid/nest/channel-negative-slowmode.json
+  - schema: schemas/nest/channel-create-request.yaml
+    golden:
+      - fixtures/golden/nest/channel-create-request.json
+    invalid:
+      - fixtures/invalid/nest/channel-create-request-missing-room.json
+  - schema: schemas/nest/channel-update-request.yaml
+    golden:
+      - fixtures/golden/nest/channel-update-request.json
+  - schema: schemas/nest/channel-list-response.yaml
+    golden:
+      - fixtures/golden/nest/channel-list-response.json
+  - schema: schemas/nest/embed.yaml
+    golden:
+      - fixtures/golden/nest/embed.json
+    invalid:
+      - fixtures/invalid/nest/embed-insecure-url.json
+  - schema: schemas/nest/attachment.yaml
+    golden:
+      - fixtures/golden/nest/attachment.json
+    invalid:
+      - fixtures/invalid/nest/attachment-negative-size.json
+  - schema: schemas/nest/reaction.yaml
+    golden:
+      - fixtures/golden/nest/reaction.json
+    invalid:
+      - fixtures/invalid/nest/reaction-zero-count.json
+  - schema: schemas/nest/message.yaml
+    golden:
+      - fixtures/golden/nest/message.json
+    invalid:
+      - fixtures/invalid/nest/message-missing-author.json
+  - schema: schemas/nest/message-create-request.yaml
+    golden:
+      - fixtures/golden/nest/message-create-request.json
+    invalid:
+      - fixtures/invalid/nest/message-create-request-empty.json
+      - fixtures/invalid/nest/message-create-request-empty-content.json
+      - fixtures/invalid/nest/message-create-request-empty-embeds.json
+  - schema: schemas/nest/message-update-request.yaml
+    golden:
+      - fixtures/golden/nest/message-update-request.json
+    invalid:
+      - fixtures/invalid/nest/message-update-request-empty.json
+  - schema: schemas/nest/message-list-response.yaml
+    golden:
+      - fixtures/golden/nest/message-list-response.json
+    invalid:
+      - fixtures/invalid/nest/message-list-response-missing-page.json
+  - schema: schemas/nest/voice-state.yaml
+    golden:
+      - fixtures/golden/nest/voice-state.json
+    invalid:
+      - fixtures/invalid/nest/voice-state-missing-user.json
+  - schema: schemas/nest/ice-server.yaml
+    golden:
+      - fixtures/golden/nest/ice-server.json
+    invalid:
+      - fixtures/invalid/nest/ice-server-turn-missing-credential.json
+  - schema: schemas/nest/voice-media-policy.yaml
+    golden:
+      - fixtures/golden/nest/voice-media-policy.json
+    invalid:
+      - fixtures/invalid/nest/voice-media-policy-bad-sample-rate.json
+  - schema: schemas/nest/voice-join-request.yaml
+    golden:
+      - fixtures/golden/nest/voice-join-request.json
+    invalid:
+      - fixtures/invalid/nest/voice-join-request-bad-flag.json
+  - schema: schemas/nest/voice-update-request.yaml
+    golden:
+      - fixtures/golden/nest/voice-update-request.json
+    invalid:
+      - fixtures/invalid/nest/voice-update-request-empty.json
+  - schema: schemas/nest/voice-moderation-request.yaml
+    golden:
+      - fixtures/golden/nest/voice-moderation-request.json
+    invalid:
+      - fixtures/invalid/nest/voice-moderation-request-empty.json
+  - schema: schemas/nest/voice-session.yaml
+    golden:
+      - fixtures/golden/nest/voice-session.json
+      - fixtures/golden/nest/voice-session-no-ice-servers.json
+    invalid:
+      - fixtures/invalid/nest/voice-session-missing-ice-servers.json
+      - fixtures/invalid/nest/voice-session-bad-channel.json
+  - schema: schemas/nest/voice-roster.yaml
+    golden:
+      - fixtures/golden/nest/voice-roster.json
+    invalid:
+      - fixtures/invalid/nest/voice-roster-missing-participants.json
+  - schema: schemas/gateway/hello.yaml
+    golden:
+      - fixtures/golden/gateway/hello.json
+  - schema: schemas/gateway/identify.yaml
+    golden:
+      - fixtures/golden/gateway/identify.json
+    invalid:
+      - fixtures/invalid/gateway/identify-missing-token.json
+  - schema: schemas/gateway/ready.yaml
+    golden:
+      - fixtures/golden/gateway/ready.json
+  - schema: schemas/gateway/heartbeat.yaml
+    golden:
+      - fixtures/golden/gateway/heartbeat.json
+    invalid:
+      - fixtures/invalid/gateway/heartbeat-no-seq.json
+  - schema: schemas/gateway/dispatch.yaml
+    golden:
+      - fixtures/golden/gateway/dispatch.json
+    invalid:
+      - fixtures/invalid/gateway/dispatch-missing-seq.json
+  - schema: schemas/gateway/voice-signal.yaml
+    golden:
+      - fixtures/golden/gateway/voice-signal-offer.json
+      - fixtures/golden/gateway/voice-signal-answer.json
+      - fixtures/golden/gateway/voice-signal-ice.json
+      - fixtures/golden/gateway/voice-signal-ice-end.json
+      - fixtures/golden/gateway/voice-signal-error.json
+    invalid:
+      - fixtures/invalid/gateway/voice-signal-offer-missing-sdp.json
+      - fixtures/invalid/gateway/voice-signal-ice-missing-candidate.json
+      - fixtures/invalid/gateway/voice-signal-error-missing-code.json
+      - fixtures/invalid/gateway/voice-signal-unknown-type.json
+      - fixtures/invalid/gateway/voice-signal-bad-session.json
+      - fixtures/invalid/gateway/voice-signal-answer-missing-negotiation.json
+  - schema: schemas/gateway/events/message-create.yaml
+    golden:
+      - fixtures/golden/gateway/message-create.json
+    invalid:
+      - fixtures/invalid/gateway/message-create-wrong-event.json
+  - schema: schemas/gateway/events/message-update.yaml
+    golden:
+      - fixtures/golden/gateway/message-update.json
+    invalid:
+      - fixtures/invalid/gateway/message-update-missing-data.json
+  - schema: schemas/gateway/events/message-delete.yaml
+    golden:
+      - fixtures/golden/gateway/message-delete.json
+    invalid:
+      - fixtures/invalid/gateway/message-delete-missing-channel.json
+  - schema: schemas/gateway/events/reaction-add.yaml
+    golden:
+      - fixtures/golden/gateway/reaction-add.json
+    invalid:
+      - fixtures/invalid/gateway/reaction-add-zero-count.json
+  - schema: schemas/gateway/events/reaction-remove.yaml
+    golden:
+      - fixtures/golden/gateway/reaction-remove.json
+    invalid:
+      - fixtures/invalid/gateway/reaction-remove-negative-count.json
+  - schema: schemas/gateway/events/typing-start.yaml
+    golden:
+      - fixtures/golden/gateway/typing-start.json
+    invalid:
+      - fixtures/invalid/gateway/typing-start-no-milliseconds.json
+  - schema: schemas/gateway/events/messages-pruned.yaml
+    golden:
+      - fixtures/golden/gateway/messages-pruned.json
+    invalid:
+      - fixtures/invalid/gateway/messages-pruned-zero-count.json
+  - schema: schemas/gateway/events/room-create.yaml
+    golden:
+      - fixtures/golden/gateway/room-create.json
+    invalid:
+      - fixtures/invalid/gateway/room-create-bad-id.json
+  - schema: schemas/gateway/events/room-update.yaml
+    golden:
+      - fixtures/golden/gateway/room-update.json
+    invalid:
+      - fixtures/invalid/gateway/room-update-missing-name.json
+  - schema: schemas/gateway/events/room-delete.yaml
+    golden:
+      - fixtures/golden/gateway/room-delete.json
+    invalid:
+      - fixtures/invalid/gateway/room-delete-wrong-prefix.json
+  - schema: schemas/gateway/events/channel-create.yaml
+    golden:
+      - fixtures/golden/gateway/channel-create.json
+    invalid:
+      - fixtures/invalid/gateway/channel-create-bad-room.json
+  - schema: schemas/gateway/events/channel-update.yaml
+    golden:
+      - fixtures/golden/gateway/channel-update.json
+    invalid:
+      - fixtures/invalid/gateway/channel-update-negative-position.json
+  - schema: schemas/gateway/events/channel-delete.yaml
+    golden:
+      - fixtures/golden/gateway/channel-delete.json
+    invalid:
+      - fixtures/invalid/gateway/channel-delete-missing-room.json
+  - schema: schemas/gateway/events/member-add.yaml
+    golden:
+      - fixtures/golden/gateway/member-add.json
+    invalid:
+      - fixtures/invalid/gateway/member-add-missing-user.json
+  - schema: schemas/gateway/events/member-update.yaml
+    golden:
+      - fixtures/golden/gateway/member-update.json
+    invalid:
+      - fixtures/invalid/gateway/member-update-bad-role.json
+  - schema: schemas/gateway/events/member-remove.yaml
+    golden:
+      - fixtures/golden/gateway/member-remove.json
+    invalid:
+      - fixtures/invalid/gateway/member-remove-bad-user.json
+  - schema: schemas/gateway/events/role-create.yaml
+    golden:
+      - fixtures/golden/gateway/role-create.json
+    invalid:
+      - fixtures/invalid/gateway/role-create-bad-color.json
+  - schema: schemas/gateway/events/role-update.yaml
+    golden:
+      - fixtures/golden/gateway/role-update.json
+    invalid:
+      - fixtures/invalid/gateway/role-update-numeric-permissions.json
+  - schema: schemas/gateway/events/role-delete.yaml
+    golden:
+      - fixtures/golden/gateway/role-delete.json
+    invalid:
+      - fixtures/invalid/gateway/role-delete-bad-id.json
+  - schema: schemas/gateway/events/presence-update.yaml
+    golden:
+      - fixtures/golden/gateway/presence-update.json
+    invalid:
+      - fixtures/invalid/gateway/presence-update-missing-status.json
+  - schema: schemas/gateway/events/voice-state.yaml
+    golden:
+      - fixtures/golden/gateway/voice-state.json
+    invalid:
+      - fixtures/invalid/gateway/voice-state-missing-user.json
+  - schema: schemas/gateway/events/voice-speaking.yaml
+    golden:
+      - fixtures/golden/gateway/voice-speaking.json
+    invalid:
+      - fixtures/invalid/gateway/voice-speaking-not-boolean.json

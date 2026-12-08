@@ -239,6 +239,15 @@ func (s *Store) Ping(ctx context.Context) error {
 	return s.db.PingContext(ctx)
 }
 
+// CountUsers returns the number of registered accounts.
+func (s *Store) CountUsers(ctx context.Context) (int64, error) {
+	var count int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count users: %w", err)
+	}
+	return count, nil
+}
+
 // Close releases the database pool.
 func (s *Store) Close() error {
 	if s == nil || s.db == nil {

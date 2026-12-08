@@ -11,7 +11,7 @@ cp .env.example .env
 docker compose up -d --build
 curl -fsS localhost:8080/healthz
 curl -fsS localhost:8080/readyz
-curl -fsS localhost:8080/.well-known/huginn-nest.json
+curl -fsS localhost:8080/.well-known/huginn
 ```
 
 The stack has one `nest` service. State lives in the `nest-data` volume, mounted

@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "max_messages": 50000,
+  "batch_size": 500
+}

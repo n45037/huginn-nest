@@ -1,0 +1,22 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: SoftwareInfo
+description: >-
+  Name and version of the software serving a nest or flock. Informational only;
+  clients MUST NOT gate behavior on it.
+type: object
+required:
+  - name
+  - version
+properties:
+  name:
+    type: string
+    description: Software identifier, such as `huginn-nest`.
+    minLength: 1
+    maxLength: 64
+    pattern: '^[a-z0-9][a-z0-9._-]*$'
+  version:
+    type: string
+    description: Software version string. Not a protocol version.
+    minLength: 1
+    maxLength: 64
+    pattern: '^[0-9A-Za-z][0-9A-Za-z.+_-]*$'

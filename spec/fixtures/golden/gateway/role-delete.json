@@ -1,0 +1,10 @@
+{
+  "op": "DISPATCH",
+  "seq": 60,
+  "d": {
+    "event": "role.delete",
+    "data": {
+      "role_id": "role_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    }
+  }
+}

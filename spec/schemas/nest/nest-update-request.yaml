@@ -1,0 +1,26 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: NestUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/nest. Owner-only. Omitting a field leaves it
+  unchanged. Public URLs and IDs are not editable.
+type: object
+minProperties: 1
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 100
+  description:
+    description: Short public description, or null to clear it.
+    type:
+      - string
+      - 'null'
+    maxLength: 2000
+  icon_url:
+    description: HTTPS URL of the nest icon, or null to clear it.
+    type:
+      - string
+      - 'null'
+    format: uri
+    pattern: '^https?://'
+    maxLength: 2048

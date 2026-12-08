@@ -37,17 +37,14 @@ const (
 	GatewayVersion = version.GatewayVersion
 )
 
-// Draft limits until the protocol repository pins them. They are advertised in
-// the well-known document and enforced when the corresponding features land.
-const (
-	draftMaxMessageLength   = 4000
-	draftMaxAttachmentBytes = 25 * 1024 * 1024
-	draftMaxChannels        = 500
-)
-
 // Pinger reports whether the backing store is reachable.
 type Pinger interface {
 	Ping(ctx context.Context) error
+}
+
+// UserCounter reports the number of registered members.
+type UserCounter interface {
+	CountUsers(ctx context.Context) (int64, error)
 }
 
 // Options configures the HTTP server.
@@ -55,10 +52,12 @@ type Options struct {
 	NestID      string
 	Name        string
 	Description string
+	PublicURL   string
 	PublicKey   string
 	Version     string
 	Logger      *slog.Logger
 	Store       Pinger
+	Users       UserCounter
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -70,10 +69,12 @@ type server struct {
 	nestID       string
 	name         string
 	description  string
+	publicURL    string
 	publicKey    string
 	version      string
 	logger       *slog.Logger
 	store        Pinger
+	users        UserCounter
 	readyTimeout time.Duration
 }
 
@@ -91,15 +92,21 @@ func New(opts Options) *fiber.App {
 	if nestVersion == "" {
 		nestVersion = version.Version
 	}
+	publicURL := opts.PublicURL
+	if publicURL == "" {
+		publicURL = "http://localhost:8080"
+	}
 
 	s := &server{
 		nestID:       opts.NestID,
 		name:         opts.Name,
 		description:  opts.Description,
+		publicURL:    publicURL,
 		publicKey:    opts.PublicKey,
 		version:      nestVersion,
 		logger:       logger,
 		store:        opts.Store,
+		users:        opts.Users,
 		readyTimeout: readyTimeout,
 	}
 
@@ -112,7 +119,9 @@ func New(opts Options) *fiber.App {
 		ErrorHandler: errorHandler(logger),
 	})
 
+	app.Use(sanitizeRequestID())
 	app.Use(requestid.New())
+	app.Use(specVersionHeader())
 	app.Use(requestLogger(logger))
 	app.Use(recover.New(recover.Config{
 		EnableStackTrace: true,
@@ -127,7 +136,8 @@ func New(opts Options) *fiber.App {
 
 	app.Get("/healthz", s.healthz)
 	app.Get("/readyz", s.readyz)
-	app.Get("/.well-known/huginn-nest.json", s.wellKnown)
+	app.Get("/.well-known/huginn", s.wellKnown)
+	app.Get("/.well-known/huginn-nest.json", s.deprecatedWellKnown)
 	app.Get("/api/v1/nest", s.nestInfo)
 
 	return app
@@ -157,81 +167,4 @@ func (s *server) readyz(c fiber.Ctx) error {
 		return c.Status(fiber.StatusServiceUnavailable).JSON(statusResponse{Status: "unavailable"})
 	}
 	return c.JSON(statusResponse{Status: "ready"})
-}
-
-// The well-known and /api/v1/nest shapes are provisional drafts: the protocol
-// repository has not published the nest OpenAPI document yet. Only fields named
-// in docs/PLAN.md section 6 are emitted.
-
-type versionSet struct {
-	Versions []string `json:"versions"`
-}
-
-type nestFeatures struct {
-	Text        bool `json:"text"`
-	Voice       bool `json:"voice"`
-	Video       bool `json:"video"`
-	Attachments bool `json:"attachments"`
-	Lua         bool `json:"lua"`
-	Retention   bool `json:"retention"`
-}
-
-type nestLimits struct {
-	MessageLength   int   `json:"message_length"`
-	AttachmentBytes int64 `json:"attachment_bytes"`
-	Channels        int   `json:"channels"`
-}
-
-type nestDocument struct {
-	NestID      string       `json:"nest_id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	Icon        *string      `json:"icon"`
-	Version     string       `json:"version"`
-	API         versionSet   `json:"api"`
-	Gateway     versionSet   `json:"gateway"`
-	Features    nestFeatures `json:"features"`
-	Limits      nestLimits   `json:"limits"`
-	PublicKey   string       `json:"public_key"`
-}
-
-// featuresForBuild reports capabilities implemented by this build. Update the
-// flags as chunks land.
-func featuresForBuild() nestFeatures {
-	return nestFeatures{
-		Text:        false,
-		Voice:       false,
-		Video:       false,
-		Attachments: false,
-		Lua:         false,
-		Retention:   false,
-	}
-}
-
-func (s *server) document() nestDocument {
-	return nestDocument{
-		NestID:      s.nestID,
-		Name:        s.name,
-		Description: s.description,
-		Icon:        nil,
-		Version:     s.version,
-		API:         versionSet{Versions: []string{APIVersion}},
-		Gateway:     versionSet{Versions: []string{GatewayVersion}},
-		Features:    featuresForBuild(),
-		Limits: nestLimits{
-			MessageLength:   draftMaxMessageLength,
-			AttachmentBytes: draftMaxAttachmentBytes,
-			Channels:        draftMaxChannels,
-		},
-		PublicKey: s.publicKey,
-	}
-}
-
-func (s *server) wellKnown(c fiber.Ctx) error {
-	c.Set(fiber.HeaderCacheControl, "public, max-age=300")
-	return c.JSON(s.document())
-}
-
-func (s *server) nestInfo(c fiber.Ctx) error {
-	return c.JSON(s.document())
 }

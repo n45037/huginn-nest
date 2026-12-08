@@ -1,0 +1,18 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: FlockAdminListingUpdateRequest
+description: >-
+  Request body for PATCH /api/v1/admin/nests/{nest_id}. `listed` false delists
+  the record; true relists it and schedules a health check. `reason` is stored
+  for audit and is never exposed publicly.
+type: object
+required:
+  - listed
+properties:
+  listed:
+    type: boolean
+  reason:
+    description: Optional moderation reason, or null when omitted.
+    type:
+      - string
+      - 'null'
+    maxLength: 500

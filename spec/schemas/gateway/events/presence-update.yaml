@@ -1,0 +1,35 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: PresenceUpdateDispatch
+description: >-
+  `presence.update` dispatch. Known statuses are `online`, `idle`, `dnd`, and
+  `offline`; unknown values are treated as an unknown presence, not an error.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: presence.update
+          data:
+            type: object
+            required:
+              - user_id
+              - status
+            properties:
+              user_id:
+                type: string
+                description: User ID with the usr_ prefix.
+                pattern: '^usr_[0-9A-HJKMNP-TV-Z]{26}$'
+              status:
+                type: string
+                description: >-
+                  Presence state. v1 documents `online`, `idle`, `dnd`, and
+                  `offline`; the value is open for future additions.
+                minLength: 1
+                maxLength: 32
+                pattern: '^[a-z][a-z0-9_]*$'

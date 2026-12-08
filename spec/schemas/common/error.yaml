@@ -1,0 +1,39 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ErrorEnvelope
+description: >-
+  The single error envelope for every non-2xx JSON response. Unknown members
+  and unknown error codes are ignored by clients.
+type: object
+required:
+  - error
+properties:
+  error:
+    type: object
+    required:
+      - code
+      - message
+      - details
+      - request_id
+    properties:
+      code:
+        type: string
+        description: Stable machine-readable error code.
+        pattern: '^[a-z][a-z0-9_]*$'
+        maxLength: 64
+      message:
+        type: string
+        description: Human-readable diagnostic message. Not a stable API.
+        minLength: 1
+        maxLength: 2000
+      details:
+        description: Code-specific details, or null when there are none.
+        type:
+          - object
+          - 'null'
+        additionalProperties: true
+      request_id:
+        type: string
+        description: Same opaque value as the X-Request-Id response header.
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._~-]+$'

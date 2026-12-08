@@ -1,0 +1,30 @@
+{
+  "nest_id": "nst_bad",
+  "url": "https://nest.example.test",
+  "name": "Example Nest",
+  "description": null,
+  "icon_url": null,
+  "tags": [],
+  "spec_version": "1.0.0-rc.1",
+  "public_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  "api": {
+    "versions": [
+      "v1"
+    ],
+    "base_url": "https://nest.example.test/api/v1"
+  },
+  "gateway": {
+    "versions": [
+      "1"
+    ],
+    "url": "wss://nest.example.test/gateway/v1"
+  },
+  "features": {
+    "flock_registration": true
+  },
+  "status": "listed",
+  "verified_at": "2026-12-08T12:00:00.000Z",
+  "last_seen_at": "2026-12-08T12:00:00.000Z",
+  "created_at": "2026-12-08T12:00:00.000Z",
+  "updated_at": "2026-12-08T12:00:00.000Z"
+}

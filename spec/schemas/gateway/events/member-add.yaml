@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MemberAddDispatch
+description: >-
+  `member.add` dispatch. `d.data` is the same Member object returned by the REST
+  member list.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: member.add
+          data:
+            $ref: ../../nest/member.yaml

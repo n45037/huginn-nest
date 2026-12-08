@@ -1,0 +1,31 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: ChannelDeleteDispatch
+description: >-
+  `channel.delete` dispatch. Carries the owning room ID so a client can remove
+  the channel without a REST fetch.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: channel.delete
+          data:
+            type: object
+            required:
+              - channel_id
+              - room_id
+            properties:
+              channel_id:
+                type: string
+                description: Channel ID with the chn_ prefix.
+                pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+              room_id:
+                type: string
+                description: Owning room ID with the rm_ prefix.
+                pattern: '^rm_[0-9A-HJKMNP-TV-Z]{26}$'

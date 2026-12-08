@@ -1,0 +1,31 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MessageDeleteDispatch
+description: >-
+  `message.delete` dispatch. Carries the channel and message IDs so a client can
+  remove a cached message without fetching it first.
+allOf:
+  - $ref: ../dispatch.yaml
+  - type: object
+    properties:
+      d:
+        type: object
+        required:
+          - event
+          - data
+        properties:
+          event:
+            const: message.delete
+          data:
+            type: object
+            required:
+              - channel_id
+              - message_id
+            properties:
+              channel_id:
+                type: string
+                description: Channel ID with the chn_ prefix.
+                pattern: '^chn_[0-9A-HJKMNP-TV-Z]{26}$'
+              message_id:
+                type: string
+                description: Message ID with the msg_ prefix.
+                pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'

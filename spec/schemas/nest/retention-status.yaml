@@ -1,0 +1,32 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: RetentionStatus
+description: >-
+  Current retention configuration and counters returned by
+  GET/PATCH /api/v1/nest/retention. Owner-only.
+type: object
+required:
+  - settings
+  - message_count
+  - last_evicted_at
+  - last_reconciled_at
+properties:
+  settings:
+    $ref: ./retention-settings.yaml
+  message_count:
+    type: integer
+    description: Current stored message count across all channels.
+    minimum: 0
+  last_evicted_at:
+    description: End of the last successful eviction batch, or null.
+    type:
+      - string
+      - 'null'
+    format: date-time
+    pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+  last_reconciled_at:
+    description: Last time the counter was reconciled with COUNT(*), or null.
+    type:
+      - string
+      - 'null'
+    format: date-time
+    pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
