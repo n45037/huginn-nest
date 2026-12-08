@@ -43,10 +43,11 @@ type Session struct {
 	conn *websocket.Conn
 	hub  *Hub
 
-	send       chan []byte
-	done       chan struct{}
-	writerDone chan struct{}
-	ackNotify  chan struct{}
+	send          chan []byte
+	done          chan struct{}
+	writerDone    chan struct{}
+	heartbeatDone chan struct{}
+	ackNotify     chan struct{}
 
 	closeOnce   sync.Once
 	closeCode   int
@@ -67,13 +68,14 @@ func newSession(hub *Hub, conn *websocket.Conn) (*Session, error) {
 		return nil, err
 	}
 	return &Session{
-		ID:         sessionID,
-		conn:       conn,
-		hub:        hub,
-		send:       make(chan []byte, sessionSendBuffer),
-		done:       make(chan struct{}),
-		writerDone: make(chan struct{}),
-		ackNotify:  make(chan struct{}, 1),
+		ID:            sessionID,
+		conn:          conn,
+		hub:           hub,
+		send:          make(chan []byte, sessionSendBuffer),
+		done:          make(chan struct{}),
+		writerDone:    make(chan struct{}),
+		heartbeatDone: make(chan struct{}),
+		ackNotify:     make(chan struct{}, 1),
 	}, nil
 }
 
@@ -87,6 +89,13 @@ func (h *Hub) Serve(conn *websocket.Conn) {
 
 	h.wg.Add(1)
 	defer h.wg.Done()
+
+	heartbeatStarted := false
+	defer func() {
+		if heartbeatStarted {
+			<-session.heartbeatDone
+		}
+	}()
 
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -135,6 +144,7 @@ func (h *Hub) Serve(conn *websocket.Conn) {
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 
+	heartbeatStarted = true
 	go session.heartbeatLoop()
 	session.readLoop()
 }
@@ -224,6 +234,7 @@ func (s *Session) readLoop() {
 }
 
 func (s *Session) heartbeatLoop() {
+	defer close(s.heartbeatDone)
 	ticker := time.NewTicker(s.hub.cfg.HeartbeatInterval)
 	defer ticker.Stop()
 

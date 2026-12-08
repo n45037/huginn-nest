@@ -1,6 +1,6 @@
 # N04 — Gateway
 
-Status: in progress
+Status: complete
 Goal: serve the v1 WebSocket gateway: HELLO/IDENTIFY/READY, heartbeats,
 sequenced dispatch with resume replay, presence, backpressure, and graceful
 shutdown.
@@ -51,7 +51,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Keep the advertised `gateway.url` and `gateway.versions` consistent with the route and version.
   - Tests: real Fiber listener plus a real authenticated WebSocket client.
 
-- [ ] **Task 5 — Docs and hand-off.**
+- [x] **Task 5 — Docs and hand-off.**
   - Document the lifecycle, heartbeat, resume, presence, close codes, config, limits, and restart limitations in `docs/gateway.md`; update architecture/security/deployment/README/PLAN.
   - Run `make check`, `go test -race ./...`, `make spec-check`, Docker build/start, and a real-binary smoke check.
   - Update `docs/PROGRESS.md` with the complete hand-off and stop at the N04 boundary.
@@ -78,7 +78,11 @@ git diff --check
 
 Results on 2026-12-08:
 
-- Pending final run.
+- `make check`: green.
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- Docker image built and started healthy.
+- Real-binary smoke test: authenticated WebSocket HELLO → READY → presence dispatch.
 
 ## Stop rule
 
