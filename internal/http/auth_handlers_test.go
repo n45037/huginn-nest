@@ -121,6 +121,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 	}
 
 	community := domain.NewCommunity(st, clock.Now)
+	members := domain.NewMembers(st, clock.Now)
 
 	gatewayHub, err := gateway.New(gateway.Config{
 		Version:           version.GatewayVersion,
@@ -153,6 +154,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Users:        st,
 		Auth:         service,
 		Community:    community,
+		Members:      members,
 		Gateway:      gatewayHub,
 		ReadyTimeout: time.Second,
 	})

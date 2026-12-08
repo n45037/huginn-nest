@@ -63,7 +63,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     revoked, unknown, open mode ignores a code, closed mode rejects all, and
     failed username/challenge registration leaves the invite usable.
 
-- [ ] **Task 3 — Member store, domain, and REST API.**
+- [x] **Task 3 — Member store, domain, and REST API.**
   - `store.Member` projection: `id`, `display_name`, `avatar_url`,
     `created_at`, `nickname`, `timeout_until`, `is_owner`, and empty `roles`.
   - Store: paged list ordered by join time `(created_at, id)`, get by ID, and

@@ -176,6 +176,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	} else if created {
 		logger.Info("default community created")
 	}
+	members := domain.NewMembers(st, nil)
 
 	gatewayHub, err := gateway.New(gateway.Config{
 		Version:           version.GatewayVersion,
@@ -204,6 +205,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Users:       st,
 		Auth:        authService,
 		Community:   community,
+		Members:     members,
 		Gateway:     gatewayHub,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
