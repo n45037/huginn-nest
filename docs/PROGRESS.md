@@ -32,7 +32,7 @@ Updated: 2026-12-08 by OpenCode (N03 rooms and channels)
   - Cursors are offset-based and never expire; the protocol permits expiry but does not require it. Large offsets are linear scans.
   - Rate limiting still covers only auth endpoints, not room/channel mutations.
   - `PATCH /api/v1/users/@me`, member listing, roles, invites, moderation, retention, voice, video, and Lua remain unimplemented.
-  - CI has not yet been re-run for the N03 push at the time this note was written.
+  - CI run `48144209601` passed on `main` for the N03 push (`make check` on Ubuntu with Go 1.27.x).
 - **Next task:** materialize `plans/04-gateway.md`, then start N04 task 1. N04 owns the WebSocket endpoint, handshake, hub, sessions, sequence numbers, resume, presence, and backpressure. Reuse the auth `Authenticate` path; do not add REST fields.
 - **Traps:**
   - The first registered user is the owner. Migration `0003` promotes the earliest existing user by `(created_at, id)`; the partial unique index `users_single_owner_idx` prevents a second owner.
@@ -88,7 +88,7 @@ Updated: 2026-12-08 by OpenCode (N03 rooms and channels)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; re-run pending for N03 |
+| CI | workflow present; N03 run passed on `main` |
 | Completed chunks | N01, N02, N03 |
 | Next chunk file | `plans/04-gateway.md` not materialized |
 
@@ -102,7 +102,7 @@ Updated: 2026-12-08 by OpenCode (N03 rooms and channels)
 - Added owner-only room/channel HTTP endpoints, authenticated reads, cursor pagination, channel room filtering, and explicit null topic updates.
 - Added store, domain, permission, and HTTP tests; updated `make check` and race verification.
 - Verified the real binary: default `Welcome` room with `general`/`General`, owner CRUD, member `403`, and pagination.
-- Commits: `edd7b4e` rooms/channels/owner/bootstrap, plus this docs/hand-off commit.
+- Commits: `edd7b4e` rooms/channels/owner/bootstrap, `8dd4133` docs/hand-off, plus the CI-note commit.
 
 ### 2026-12-08 — N02 identity and auth
 - Vendored the complete `huginn-protocol` `1.0.0-rc.1` snapshot, recorded `SPEC_SOURCE`, changed `sync-spec` to copy the full snapshot, and added `make spec-check`.
