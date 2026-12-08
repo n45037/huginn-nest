@@ -102,4 +102,4 @@ upgrades, and TLS.
 
 ## License
 
-No license has been selected for this repository yet.
+AGPL-3.0-or-later. See `LICENSE`.
