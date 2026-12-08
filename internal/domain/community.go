@@ -20,6 +20,7 @@ package domain
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -63,6 +64,15 @@ type CommunityStore interface {
 	NextChannelPosition(ctx context.Context, roomID string) (int, error)
 
 	BootstrapCommunity(ctx context.Context, room store.Room, channels []store.Channel, now time.Time) (bool, error)
+
+	CreateMessage(ctx context.Context, message store.Message, mentionIDs []string) (store.Message, error)
+	MessageByID(ctx context.Context, messageID string) (store.Message, error)
+	MessageByAuthorNonce(ctx context.Context, authorID, nonce string) (store.Message, error)
+	UpdateMessage(ctx context.Context, messageID, content string, embeds json.RawMessage, mentionEveryone bool, mentionIDs []string, editedAt time.Time) error
+	DeleteMessage(ctx context.Context, messageID string) (bool, error)
+	LastAuthorMessageAt(ctx context.Context, channelID, authorID string) (time.Time, error)
+	ListMessages(ctx context.Context, channelID string, selector store.MessageSelector, cursorID string, limit int) (store.MessagePage, error)
+	UserByUsername(ctx context.Context, username string) (store.User, error)
 }
 
 // Community implements room and channel use cases.

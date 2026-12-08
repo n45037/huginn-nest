@@ -47,7 +47,7 @@ const All = ViewChannel | SendMessages | ManageMessages | ManageChannels |
 
 // DefaultMember is the temporary N03 baseline for non-owner members. The
 // default @everyone role replaces it in N07.
-const DefaultMember = ViewChannel
+const DefaultMember = ViewChannel | SendMessages
 
 // Has reports whether every bit in want is present.
 func (s Set) Has(want Set) bool {

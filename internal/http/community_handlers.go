@@ -19,6 +19,7 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
@@ -275,6 +276,9 @@ func (s *server) deleteChannel(c fiber.Ctx) error {
 func (s *server) writeDomainError(c fiber.Ctx, err error) error {
 	var domainErr *domain.Error
 	if errors.As(err, &domainErr) {
+		if domainErr.RetryAfter > 0 {
+			c.Set(fiber.HeaderRetryAfter, strconv.Itoa(domainErr.RetryAfter))
+		}
 		return writeAPIError(c, domainErr.Status, domainErr.Code, domainErr.Message, domainErr.Details)
 	}
 	s.logger.Error("community request failed",

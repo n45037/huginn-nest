@@ -86,6 +86,7 @@ type server struct {
 	auth         *auth.Service
 	community    *domain.Community
 	gateway      *gateway.Hub
+	messageLimit *fixedWindowLimiter
 	readyTimeout time.Duration
 }
 
@@ -121,6 +122,7 @@ func New(opts Options) *fiber.App {
 		auth:         opts.Auth,
 		community:    opts.Community,
 		gateway:      opts.Gateway,
+		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
 		readyTimeout: readyTimeout,
 	}
 
@@ -175,6 +177,12 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/nest/channels/:channel_id", s.requireAuth, s.getChannel)
 		app.Patch("/api/v1/nest/channels/:channel_id", s.requireAuth, requireJSON, s.updateChannel)
 		app.Delete("/api/v1/nest/channels/:channel_id", s.requireAuth, s.deleteChannel)
+
+		app.Get("/api/v1/channels/:channel_id/messages", s.requireAuth, s.listMessages)
+		app.Post("/api/v1/channels/:channel_id/messages", s.requireAuth, requireJSON, s.createMessage)
+		app.Get("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, s.getMessage)
+		app.Patch("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, requireJSON, s.updateMessage)
+		app.Delete("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, s.deleteMessage)
 	}
 
 	if s.gateway != nil {

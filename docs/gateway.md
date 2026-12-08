@@ -165,10 +165,14 @@ The first event source in N04 is `presence.update`:
   online member. Missing members are implicitly offline.
 - Presence is nest-scoped, consumes sequence numbers, is replayable, and is
   advisory only. Never use it for authorization.
+- Message events are channel-scoped by the protocol but N05 publishes them to
+  every connected member because the permission stub grants every member
+  `VIEW_CHANNEL`. N07 must add audience filtering.
 
-Room, channel, message, reaction, typing, member, role, and voice dispatches are
-not emitted yet. The hub exposes `Publish` and `PublishToUser` for the chunks
-that add them.
+N05 adds `message.create`, `message.update`, and `message.delete` dispatches
+from the message REST handlers. Room, channel, reaction, typing, member, role,
+and voice dispatches are not emitted yet. The hub exposes `Publish` and
+`PublishToUser` for the chunks that add them.
 
 ## Close codes
 

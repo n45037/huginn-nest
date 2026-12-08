@@ -48,8 +48,8 @@ protecting a fully compromised host.
 - Never trust client-side permission checks or hidden UI.
 - Every protected route and every gateway dispatch checks authentication and
   permissions before touching the store.
-- N03 is a deliberate stub: the first user is the nest owner and gets every v1
-  bit; other authenticated members get `VIEW_CHANNEL` only. N07 replaces this
+- The current stub gives the first user (owner) every v1 bit; other
+  authenticated members get `VIEW_CHANNEL` + `SEND_MESSAGES`. N07 replaces this
   with the default `@everyone` role, role bitfields, and channel overwrites.
 - Moderation actions write an audit log.
 
@@ -68,8 +68,9 @@ protecting a fully compromised host.
 ## Input handling and abuse
 
 - Validate field lengths, types, and ranges before writes.
-- Bound request bodies and WebSocket frames; rate-limit auth, message sends,
-  uploads, invites, and gateway connections.
+- Bound request bodies and WebSocket frames; rate-limit auth, message sends
+  (120/min per member plus channel slowmode), uploads, invites, and gateway
+  connections.
 - Return the protocol error envelope with a request ID; never leak stack traces
   or SQL errors to clients.
 - Ignore unknown optional request fields where safe. API v1 is additive-only.
@@ -85,9 +86,10 @@ protecting a fully compromised host.
   with `4003`.
 - Resume tokens are random, single-use, hashed in memory, and expire. They are
   bearer credentials for replaying private events and are never logged.
-- Authorize every dispatch at enqueue and replay time. N04 events are
-  nest-scoped presence only; N05 must filter channel-scoped events by
-  `VIEW_CHANNEL`.
+- Authorize every dispatch at enqueue and replay time. N04 presence is
+  nest-scoped; N05 message events are published to all members under the
+  temporary permission stub. N07 must filter channel-scoped events by
+  `VIEW_CHANNEL` and re-check replay audiences.
 - Close slow clients instead of queueing unbounded output.
 - Shutdown closes sessions with `4011` before SQLite closes.
 - See `docs/gateway.md`.

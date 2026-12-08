@@ -40,7 +40,7 @@ data/attachments/ (later)
 | `internal/config` | TOML + `HUGINN_*` environment configuration, validation |
 | `internal/http` | Fiber app, routes, middleware, handlers |
 | `internal/auth` | Ed25519 challenge, registration, tokens, REST bearer auth, rate limits |
-| `internal/domain` | Fiber-free room and channel validation/use cases |
+| `internal/domain` | Fiber-free rooms, channels, and message validation/use cases |
 | `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence |
 | `internal/permissions` | v1 permission bits and the N03 owner/member stub resolver |
 | `internal/logging` | `log/slog` construction |
@@ -63,8 +63,8 @@ members, roles, and moderation.
 - Configuration is loaded once in `cmd/nest`; packages do not read the
   environment directly.
 - Permissions are resolved in `internal/permissions` and applied at the HTTP and
-  gateway boundaries. N03 is a stub: the owner has every bit and other members
-  have `VIEW_CHANNEL`; N07 replaces it with roles and overwrites. UI gating is
+  gateway boundaries. The current stub gives the owner every bit and other members
+  `VIEW_CHANNEL` + `SEND_MESSAGES`; N07 replaces it with roles and overwrites. UI gating is
   never trusted.
 - Room/channel handlers are Fiber-free in `internal/domain`; the HTTP layer only
   binds, authorizes, and renders protocol JSON.
@@ -114,9 +114,15 @@ N03 adds:
 - `nest_meta.community_bootstrapped`: one-time marker for the default `Welcome`
   room and its `general` text and `General` voice channels.
 
-Later migrations add messages, mentions, attachments, reactions, invites, bans,
-roles, member roles, read states, the general audit log, settings, and the
-pending attachment deletion queue.
+N05 adds:
+
+- `messages`: ULID ID, channel/author, content, embeds JSON, soft reply,
+  author-scoped nonce, mention flag, timestamps, unique `(author_id, nonce)`.
+- `message_mentions`: message/user pairs with cascade on message delete.
+
+Later migrations add attachments, reactions, invites, bans, roles, member roles,
+read states, the general audit log, settings, and the pending attachment
+deletion queue.
 
 ## Storage and lifecycle
 

@@ -23,11 +23,12 @@ import (
 
 // Error is a protocol-shaped domain failure.
 type Error struct {
-	Code    string
-	Status  int
-	Message string
-	Details any
-	Cause   error
+	Code       string
+	Status     int
+	Message    string
+	Details    any
+	RetryAfter int
+	Cause      error
 }
 
 func (e *Error) Error() string {
@@ -53,7 +54,33 @@ var (
 	ErrConflict = &Error{Code: "conflict", Status: http.StatusConflict, Message: "The request conflicts with the current state."}
 	// ErrInternal is an unexpected server failure.
 	ErrInternal = &Error{Code: "internal", Status: http.StatusInternalServerError, Message: "Internal server error."}
+	// ErrInvalidCursor is an unknown, expired, or mismatched cursor.
+	ErrInvalidCursor = &Error{Code: "invalid_cursor", Status: http.StatusBadRequest, Message: "The cursor is invalid for this request."}
 )
+
+// RateLimited builds a 429 with a retry hint.
+func RateLimited(retryAfter int) *Error {
+	if retryAfter < 1 {
+		retryAfter = 1
+	}
+	return &Error{
+		Code:       "rate_limited",
+		Status:     http.StatusTooManyRequests,
+		Message:    "Too many requests.",
+		Details:    map[string]any{"retry_after": retryAfter},
+		RetryAfter: retryAfter,
+	}
+}
+
+// NonceConflict builds a 409 for an idempotency nonce reused with new content.
+func NonceConflict(messageID string) *Error {
+	return &Error{
+		Code:    "nonce_conflict",
+		Status:  http.StatusConflict,
+		Message: "The nonce was already used with different content.",
+		Details: map[string]any{"message_id": messageID},
+	}
+}
 
 // InvalidField builds a 400 invalid_request error with the protocol detail
 // shape.

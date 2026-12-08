@@ -60,8 +60,8 @@ func TestForUser(t *testing.T) {
 	}
 
 	member := ForUser(false)
-	if !member.Has(ViewChannel) {
-		t.Errorf("member permissions = %d, want VIEW_CHANNEL", member)
+	if !member.Has(ViewChannel) || !member.Has(SendMessages) {
+		t.Errorf("member permissions = %d, want VIEW_CHANNEL and SEND_MESSAGES", member)
 	}
 	if member.Has(ManageChannels) || member.Has(Administrator) {
 		t.Errorf("member permissions = %d, want no manage bits", member)

@@ -5,12 +5,12 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N04 gateway complete. The binary serves health, readiness, nest
-info, the well-known document, the v1 auth flow, room/channel CRUD, and the
-WebSocket gateway at `/gateway/v1` with heartbeats, resume, and presence.
-SQLite, the nest identity and auth signing keys, default community bootstrap,
-Docker packaging, and CI work. The vendored protocol snapshot is pinned at
-`1.0.0-rc.1`. Messaging lands in N05.
+**Status:** N05 text messaging complete. The binary serves health, readiness,
+nest info, the well-known document, the v1 auth flow, room/channel CRUD, channel
+messages, and the WebSocket gateway at `/gateway/v1` with heartbeats, resume,
+presence, and message dispatches. SQLite, the nest identity and auth signing
+keys, default community bootstrap, Docker packaging, and CI work. The vendored
+protocol snapshot is pinned at `1.0.0-rc.1`. Invites and members land in N06.
 
 ## Quick start
 
@@ -58,6 +58,8 @@ TOML values.
 | GET/POST | `/api/v1/nest/channels` | List or create channels |
 | GET/PATCH/DELETE | `/api/v1/nest/channels/{channel_id}` | Read, update, or delete a channel |
 | WS | `/gateway/v1` | v1 gateway: HELLO, IDENTIFY, READY, HEARTBEAT, DISPATCH |
+| GET/POST | `/api/v1/channels/{channel_id}/messages` | List or create channel messages |
+| GET/PATCH/DELETE | `/api/v1/channels/{channel_id}/messages/{message_id}` | Read, edit, or delete a message |
 
 Later chunks add rooms, channels, gateway, messages, moderation, attachments,
 retention, voice, and video from the pinned protocol spec.
@@ -87,7 +89,7 @@ cmd/nest/           CLI: serve, version
 internal/config/    TOML + HUGINN_* config
 internal/http/      Fiber routes, middleware, handlers
 internal/auth/      Ed25519 challenge, registration, tokens, bearer auth
-internal/domain/    Fiber-free room and channel use cases
+internal/domain/    Fiber-free rooms, channels, and messages
 internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence
 internal/permissions/ v1 permission bits and the owner/member stub
 internal/protocol/  Wire-format helpers from the pinned snapshot
@@ -118,8 +120,8 @@ this repo must not invent wire fields, opcodes, or events.
 - Terminate TLS at a reverse proxy in production.
 
 See `docs/auth.md` for the identity flow, `docs/gateway.md` for the WebSocket
-lifecycle, `docs/security.md` for the full model, and `docs/deployment.md` for
-backups, upgrades, and TLS.
+lifecycle, `docs/messages.md` for messaging, `docs/security.md` for the full
+model, and `docs/deployment.md` for backups, upgrades, and TLS.
 
 ## License
 

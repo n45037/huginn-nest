@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N04 gateway complete
+Status: N05 text messaging complete
 Updated: 2026-12-08
 Repository: `huginn-nest`
 
@@ -239,7 +239,7 @@ Video (N11):
 | N02 Identity and auth | complete | `plans/02-identity-auth.md` |
 | N03 Rooms and channels | complete | `plans/03-rooms-channels.md` |
 | N04 Gateway | complete | `plans/04-gateway.md` |
-| N05 Text messaging | not started | `plans/05-text-messaging.md` (not materialized) |
+| N05 Text messaging | complete | `plans/05-text-messaging.md` |
 | N06 Invites and members | not started | `plans/06-invites-members.md` (not materialized) |
 | N07 Roles, permissions, moderation | not started | `plans/07-roles-permissions.md` (not materialized) |
 | N08 Attachments and reactions | not started | `plans/08-attachments-reactions.md` (not materialized) |
@@ -299,7 +299,8 @@ Create ADRs in `docs/adr/` for:
 - N02 identity and auth is complete: the `1.0.0-rc.1` snapshot is vendored, the normative meta responses are served, and challenge/registration/verify/refresh/logout, bearer authentication, rate limits, and auth audit work.
 - N03 rooms and channels is complete: first-user ownership, the permission stub, room/channel CRUD, ordering, cursor pagination, default bootstrap, and HTTP tests.
 - N04 gateway is complete: `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeats, live revocation, sequenced dispatch, resume replay, presence, backpressure, and graceful shutdown.
-- Git repository is initialized and `origin/main` is synced through N04.
+- N05 text messaging is complete: message schema, nonce idempotency, slowmode, embeds, mentions, before/after/around pagination, edits/deletes, and message gateway events.
+- Git repository is initialized and `origin/main` is synced through N05.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
 - `plans/01-foundation.md`, `plans/02-identity-auth.md`, and `plans/03-rooms-channels.md` are complete.
-- Start at N05 (text messaging): materialize `plans/05-text-messaging.md` before coding.
+- Start at N06 (invites and members): materialize `plans/06-invites-members.md` before coding.
