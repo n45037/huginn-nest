@@ -297,7 +297,7 @@ Create ADRs in `docs/adr/` for:
 
 - N01 foundation is complete: Fiber app, SQLite with migrations, meta endpoints, nest identity key, Docker, CI, and docs.
 - N02 identity and auth is complete: the `1.0.0-rc.1` snapshot is vendored, the normative meta responses are served, and challenge/registration/verify/refresh/logout, bearer authentication, rate limits, and auth audit work.
-- Git repository is initialized with local commits; no remote yet.
+- Git repository is initialized and `origin/main` is synced through N02.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
 - `plans/01-foundation.md` and `plans/02-identity-auth.md` are complete.
 - Start at N03 (rooms and channels): materialize `plans/03-rooms-channels.md` before coding.

@@ -34,7 +34,7 @@ Updated: 2026-12-08 by OpenCode (N02 identity and auth)
   - No session-management/revocation API. Logout revokes only the presented refresh token; a family is revoked when reuse is detected or the family row is removed manually.
   - `X-RateLimit-Limit`/`Remaining`/`Reset` headers are not emitted (protocol SHOULD, not MUST). `Retry-After` and `details.retry_after` are emitted.
   - Access-token `exp` is whole Unix seconds, so the effective lifetime can be up to one second shorter than the configured TTL.
-  - No git remote is configured; commits are local only and CI has not run remotely.
+  - GitHub remote `origin` is configured and `main` was pushed through N02. The CI run for this push was not inspected in this session.
 - **Next task:** materialize `plans/03-rooms-channels.md`, then start N03 task 1. N03 owns rooms, channels, ordering, default bootstrap, and owner-only CRUD. Reuse the auth principal and error envelope; do not add auth fields.
 - **Traps:**
   - `data/nest_ed25519.key` is the nest identity/flock key. `data/auth_ed25519.key` signs access JWTs. They are distinct; never use one for the other.
@@ -77,7 +77,7 @@ Updated: 2026-12-08 by OpenCode (N02 identity and auth)
 
 | Item | State |
 |---|---|
-| Git repository | initialized, local commits only |
+| Git repository | initialized; `origin/main` synced through N02 |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
 | SQLite schema | `0001_init`, `0002_auth` |
@@ -101,7 +101,7 @@ Updated: 2026-12-08 by OpenCode (N02 identity and auth)
 - Implemented refresh reuse detection, idempotent logout, bearer middleware, `GET /users/@me`, rate limits, and auth audit events.
 - Added unit, store, HTTP, and race tests, then verified the flow against a running binary.
 - Added `docs/auth.md` and updated architecture, security, deployment, README, and PLAN.
-- Commits: `75f069c` protocol adoption, `17032f2` auth schema/store/config, `70e2788` challenge/register/verify, `c68751f` refresh/logout/middleware, plus the final docs/hand-off commit.
+- Commits: `75f069c` protocol adoption, `17032f2` auth schema/store/config, `70e2788` challenge/register/verify, `c68751f` refresh/logout/middleware, `9e5e52a` docs/hand-off; pushed to `origin/main`.
 
 ### 2026-12-08 — N01 foundation
 - Bootstrapped the Go module, Fiber app, config, slog logging, request IDs, recovery, and graceful shutdown.
