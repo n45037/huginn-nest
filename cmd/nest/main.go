@@ -10,13 +10,16 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/huginn/huginn-nest/internal/config"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
+	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
+	"github.com/huginn/huginn-nest/migrations"
 )
 
 func main() {
@@ -70,6 +73,38 @@ func run(args []string) int {
 func serve(cfg config.Config, logger *slog.Logger) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	st, err := store.Open(ctx, store.Options{
+		Path:        cfg.DatabasePath(),
+		MaxConns:    cfg.DBMaxConns,
+		BusyTimeout: cfg.DBBusyTimeout.Std(),
+	})
+	if err != nil {
+		logger.Error("database unavailable", "error", err)
+		return 1
+	}
+	defer func() {
+		if err := st.Close(); err != nil {
+			logger.Warn("close database failed", "error", err)
+		}
+	}()
+
+	applied, err := st.Migrate(ctx, migrations.FS, logger)
+	if err != nil {
+		logger.Error("migration failed", "error", err)
+		return 1
+	}
+
+	nest, err := st.EnsureNest(ctx, cfg.Name, cfg.Description)
+	if err != nil {
+		logger.Error("nest initialization failed", "error", err)
+		return 1
+	}
+	logger.Info("nest initialized",
+		"nest_id", nest.ID,
+		"migrations_applied", applied,
+		"created_at", nest.CreatedAt.Format(time.RFC3339),
+	)
 
 	app := nesthttp.New(nesthttp.Options{
 		Name:         cfg.Name,
