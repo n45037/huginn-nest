@@ -23,13 +23,23 @@ protecting a fully compromised host.
 
 ## Identity and authentication (N02)
 
-- Ed25519 challenge-response over canonical bytes defined by the protocol.
-- Short-lived JWT access tokens and rotating refresh tokens.
-- Refresh tokens are hashed at rest, rotated on use, and revoked on logout.
-- Challenges are single-use, expiring, and stored as hashes.
-- Rate-limit and back off failed authentication.
-- The nest private key signs its own identity and flock listings; user keys are
-  never accepted as the nest key.
+- Ed25519 challenge-response over the protocol's canonical UTF-8 bytes.
+- Challenges are 32 random bytes, single-use, expiring after 60 seconds, and
+  bound to the public key and nest. They are public values, not secrets, and are
+  never logged.
+- Access tokens are short-lived EdDSA JWTs signed by a dedicated key at
+  `data/auth_ed25519.key`; refresh tokens are opaque, hashed with SHA-256 at
+  rest, rotated on use, and revoked on logout.
+- Refresh reuse revokes the entire token family. Access tokens carry the family
+  ID and are rejected once the family is revoked.
+- Rate-limit challenge, verify, register, refresh, and logout.
+- Banned accounts cannot register, verify, refresh, or authenticate.
+- The nest identity key signs the nest's own identity and flock listings; user
+  keys are never accepted as the nest key. The identity key and the auth signing
+  key are separate files with mode 0600.
+- Auth audit rows record event, outcome, user ID, request ID, and a detail token;
+  they never contain credentials, signatures, challenges, or source addresses.
+- See `docs/auth.md` for the complete flow, configuration, and recovery notes.
 
 ## Authorization
 

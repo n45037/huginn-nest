@@ -1,6 +1,6 @@
 # N02 — Identity and auth
 
-Status: in progress
+Status: complete
 Goal: adopt the pinned protocol snapshot and implement the v1 identity flow:
 challenge, registration, verification, token rotation, logout, auth middleware,
 rate limits, and auth audit events.
@@ -54,7 +54,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Auth audit events for challenge, register, verify, refresh (including reuse), logout, and rate-limit rejections; never store tokens, signatures, challenges, or IP addresses.
   - Tests: rotation, reuse revoking the family, expired/revoked access tokens, missing/malformed bearer, banned user, `@me`, and rate limiting.
 
-- [ ] **Task 5 — End-to-end tests, docs, and hand-off.**
+- [x] **Task 5 — End-to-end tests, docs, and hand-off.**
   - Add an HTTP-level auth flow test that registers, calls `/users/@me`, refreshes, reuses the old refresh token, and proves the family is revoked.
   - Run `go test -race ./...` and `make check`; keep fixture-compatible errors and timestamps.
   - Document the auth flow, key files, operator configuration, token recovery/loss behavior, and rate limits in `docs/auth.md`, `docs/security.md`, and `docs/deployment.md`.
@@ -81,6 +81,14 @@ go test -race ./...
 node ../protocol/scripts/contract-check.mjs --spec ./spec   # when the sibling protocol repo is available
 git diff --check
 ```
+
+Results on 2026-12-08:
+
+- `make check`: green.
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- Docker image built and started; health, well-known, and auth-key files verified.
+- Real-binary smoke test: register → `@me` → refresh → reuse → family revoked → logout idempotent.
 
 ## Stop rule
 

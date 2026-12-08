@@ -497,6 +497,9 @@ func TestAuthRefreshAndReuseHTTP(t *testing.T) {
 	if got := getWithBearer(t, env.app, "/api/v1/users/@me", rotated.AccessToken); got.StatusCode != fiber.StatusOK {
 		t.Fatalf("rotated access status = %d", got.StatusCode)
 	}
+	if got := getWithBearer(t, env.app, "/api/v1/users/@me", pair.AccessToken); got.StatusCode != fiber.StatusOK {
+		t.Fatalf("original access before reuse status = %d", got.StatusCode)
+	}
 
 	// Reusing the old token revokes the family.
 	resp = postJSON(t, env.app, "/api/v1/auth/refresh", map[string]string{"refresh_token": pair.RefreshToken})
@@ -515,6 +518,15 @@ func TestAuthRefreshAndReuseHTTP(t *testing.T) {
 	body = decodeBody[errorEnvelope](t, resp)
 	if body.Error.Code != "token_revoked" {
 		t.Errorf("family access error code = %q", body.Error.Code)
+	}
+
+	resp = getWithBearer(t, env.app, "/api/v1/users/@me", pair.AccessToken)
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("original access after reuse status = %d", resp.StatusCode)
+	}
+	body = decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "token_revoked" {
+		t.Errorf("original access error code = %q", body.Error.Code)
 	}
 }
 

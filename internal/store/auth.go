@@ -213,16 +213,30 @@ func (s *Store) RegisterUser(ctx context.Context, input NewUser) (User, error) {
 		return User{}, ErrChallengeExpired
 	}
 
-	var exists bool
-	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM users WHERE public_key = ?)`,
+	var bannedUntil sql.NullString
+	err = tx.QueryRowContext(ctx,
+		`SELECT banned_until FROM users WHERE public_key = ?`,
 		input.PublicKey,
-	).Scan(&exists); err != nil {
+	).Scan(&bannedUntil)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// New key; continue.
+	case err != nil:
 		return User{}, fmt.Errorf("check public key: %w", err)
-	}
-	if exists {
+	default:
+		if bannedUntil.Valid {
+			banned, parseErr := protocol.ParseTimestamp(bannedUntil.String)
+			if parseErr != nil {
+				return User{}, fmt.Errorf("parse banned_until: %w", parseErr)
+			}
+			if banned.After(input.Now) {
+				return User{}, ErrBanned
+			}
+		}
 		return User{}, ErrPublicKeyRegistered
 	}
+
+	var exists bool
 	if err := tx.QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM users WHERE username = ?)`,
 		input.Username,

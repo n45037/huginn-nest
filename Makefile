@@ -19,6 +19,8 @@ SHELL := /bin/sh
 GO ?= go
 BINARY := bin/nest
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+PROTOCOL_REPO ?= ../protocol
+export PROTOCOL_REPO
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/golangci-lint")
 LDFLAGS := -X github.com/huginn/huginn-nest/internal/version.Version=$(VERSION)
@@ -48,8 +50,8 @@ sync-spec:
 	./scripts/sync-spec.sh
 
 spec-check:
-	@test -f ../protocol/scripts/contract-check.mjs || { echo "protocol checkout not found; set up ../protocol or skip this optional check" >&2; exit 1; }
-	node ../protocol/scripts/contract-check.mjs --spec ./spec
+	@test -f "$(PROTOCOL_REPO)/scripts/contract-check.mjs" || { echo "protocol checkout not found at $(PROTOCOL_REPO); set PROTOCOL_REPO or skip this optional check" >&2; exit 1; }
+	node "$(PROTOCOL_REPO)/scripts/contract-check.mjs" --spec ./spec
 
 tools:
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

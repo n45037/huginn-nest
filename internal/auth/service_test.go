@@ -380,6 +380,17 @@ func TestBannedUserCannotVerify(t *testing.T) {
 	if !IsCode(err, "forbidden") {
 		t.Fatalf("error = %v, want forbidden", err)
 	}
+
+	registerChallenge := env.challenge(t, env.public)
+	_, err = env.service.Register(context.Background(), RegisterInput{
+		PublicKey: env.public,
+		Challenge: registerChallenge.Challenge,
+		Signature: env.sign(t, registerChallenge.Challenge),
+		Username:  "banned2",
+	}, "192.0.2.10", "req-banned-register")
+	if !IsCode(err, "forbidden") {
+		t.Fatalf("register error = %v, want forbidden", err)
+	}
 }
 
 func TestRefreshRotatesAndReuseRevokesFamily(t *testing.T) {

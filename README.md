@@ -5,10 +5,11 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N02 identity and auth in progress. The binary serves health,
-readiness, nest info, and the well-known document; SQLite, the nest identity
-key, Docker packaging, and CI work. The vendored protocol snapshot is pinned at
-`1.0.0-rc.1`.
+**Status:** N02 identity and auth complete. The binary serves health,
+readiness, nest info, the well-known document, and the v1 auth flow; SQLite, the
+nest identity and auth signing keys, Docker packaging, and CI work. The vendored
+protocol snapshot is pinned at `1.0.0-rc.1`. Rooms, channels, the gateway, and
+messaging land in N03–N05.
 
 ## Quick start
 
@@ -64,6 +65,7 @@ make test       # go test ./...
 make lint       # go vet + golangci-lint
 make check      # lint + test + build
 make sync-spec  # refresh the pinned protocol snapshot
+make spec-check # verify the vendored snapshot against the protocol repo
 make tools      # install golangci-lint
 ```
 
@@ -78,14 +80,16 @@ make tools      # install golangci-lint
 cmd/nest/           CLI: serve, version
 internal/config/    TOML + HUGINN_* config
 internal/http/      Fiber routes, middleware, handlers
+internal/auth/      Ed25519 challenge, registration, tokens, bearer auth
+internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
-internal/nestkey/   Ed25519 nest identity key
+internal/nestkey/   Ed25519 key loading for nest identity and auth signing
 internal/id/        Type-prefixed ULIDs
 internal/logging/   slog setup
-internal/version/   API, gateway, and build versions
+internal/version/   Spec, API, gateway, and build versions
 migrations/         embedded forward-only SQL
 spec/               vendored huginn-protocol snapshot
-docs/               plan, progress, architecture, security, deployment, ADRs
+docs/               plan, progress, architecture, security, auth, deployment, ADRs
 plans/              one chunk per session
 ```
 
@@ -98,14 +102,14 @@ this repo must not invent wire fields, opcodes, or events.
   untrusted.
 - Enforce authentication and permissions server-side; UI gating is not
   security.
-- Use parameterized SQL only. The database and nest key live in a 0700 data
-  directory as 0600 files.
-- Never log tokens, private keys, message contents, or IP addresses without a
-  retention policy.
+- Use parameterized SQL only. The database, nest key, and auth signing key live
+  in a 0700 data directory as 0600 files.
+- Never log tokens, private keys, signatures, challenges, message contents, or
+  IP addresses without a retention policy.
 - Terminate TLS at a reverse proxy in production.
 
-See `docs/security.md` for the full model and `docs/deployment.md` for backups,
-upgrades, and TLS.
+See `docs/auth.md` for the identity flow, `docs/security.md` for the full model,
+and `docs/deployment.md` for backups, upgrades, and TLS.
 
 ## License
 

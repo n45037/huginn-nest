@@ -35,12 +35,14 @@ data/
   nest.db-wal          WAL file while the server runs
   nest.db-shm          shared-memory index while the server runs
   nest_ed25519.key     nest identity key, PKCS#8 DER, mode 0600
+  auth_ed25519.key     access-token signing key, PKCS#8 DER, mode 0600
   attachments/         future attachment storage
 ```
 
 Back up the whole directory. Never commit it, copy it into the image, or expose
 it through the reverse proxy. Losing `nest_ed25519.key` changes this nest's
-identity; losing `nest.db` loses the community.
+identity; losing `auth_ed25519.key` invalidates existing sessions; losing
+`nest.db` loses the community.
 
 ## Backup and restore
 
@@ -51,7 +53,7 @@ Online backup (server running, needs the `sqlite3` CLI):
 ```bash
 mkdir -p backups
 sqlite3 data/nest.db ".backup 'backups/nest-$(date +%Y%m%d-%H%M%S).db'"
-cp -p data/nest_ed25519.key backups/
+cp -p data/nest_ed25519.key data/auth_ed25519.key backups/
 ```
 
 A plain `cp` of `nest.db` while the server is running can miss WAL content. If
@@ -103,7 +105,8 @@ docker compose up -d
 ```
 
 Test restores regularly. Keep backups outside the repository and encrypt them
-at rest. Always back up `nest_ed25519.key` with the database.
+at rest. Always back up `nest_ed25519.key` and `auth_ed25519.key` with the
+database.
 
 ## Upgrades and migrations
 
@@ -157,11 +160,19 @@ Requirements:
 - Shutdown: SIGTERM drains requests for up to `shutdown_timeout`, then closes
   the database.
 - Configuration: TOML via `HUGINN_CONFIG`, overridden by `HUGINN_*` environment
-  variables. Keep secrets out of committed files.
+  variables. Keep secrets out of committed files. Set `public_url` to the
+  canonical HTTPS URL; it is advertised in `/.well-known/huginn`.
+- Auth: `[auth]` controls open/closed registration, token and challenge
+  lifetimes, and rate limits. See `docs/auth.md`. The limiter keys on the direct
+  peer address, so behind a proxy all clients share the proxy's bucket; size
+  `rate_limit_per_minute` accordingly and do not blindly trust forwarded
+  headers.
 
 ## Production checklist
 
 - [ ] Set `HUGINN_ENV=production` and `HUGINN_LOG_FORMAT=json`.
+- [ ] Set `public_url`/`HUGINN_PUBLIC_URL` to the canonical HTTPS URL.
+- [ ] Review `[auth]` registration mode and rate limits for your community.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
 - [ ] Schedule encrypted backups of the data directory and test a restore.

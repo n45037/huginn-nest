@@ -15,8 +15,9 @@ reverse proxy (TLS)
    |
    v
 nest binary (Fiber)
-  |-- middleware: request ID, request log, recover, rate limits (later)
+  |-- middleware: request ID/spec version, request log, recover, auth rate limits
   |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05)
+  |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
   |-- permissions resolver: one place, applied at HTTP and gateway (N07)
   |-- retention worker (N09)
@@ -27,6 +28,7 @@ nest binary (Fiber)
    v
 data/nest.db (SQLite, WAL, incremental auto-vacuum)
 data/nest_ed25519.key
+data/auth_ed25519.key
 data/attachments/ (later)
 ```
 
@@ -37,15 +39,17 @@ data/attachments/ (later)
 | `cmd/nest` | CLI: `serve`, `version`; process lifecycle and dependency wiring |
 | `internal/config` | TOML + `HUGINN_*` environment configuration, validation |
 | `internal/http` | Fiber app, routes, middleware, handlers |
+| `internal/auth` | Ed25519 challenge, registration, tokens, REST bearer auth, rate limits |
 | `internal/logging` | `log/slog` construction |
+| `internal/protocol` | Wire-format helpers from the pinned snapshot |
 | `internal/store` | SQLite pool, embedded migrations, store methods |
-| `internal/nestkey` | Ed25519 nest identity key |
+| `internal/nestkey` | Ed25519 key loading/creation for the nest and auth signer |
 | `internal/id` | Type-prefixed ULID generation |
-| `internal/version` | API, gateway, and build version metadata |
+| `internal/version` | Spec, API, gateway, and build version metadata |
 | `migrations` | Embedded forward-only SQL |
 | `spec` | Pinned `huginn-protocol` snapshot |
 
-Later chunks fill in `internal/auth`, `internal/gateway`, `internal/domain`,
+Later chunks fill in `internal/gateway`, `internal/domain`,
 `internal/permissions`, `internal/retention`, `internal/attachments`,
 `internal/media`, and `internal/lua` as described in `docs/PLAN.md`.
 
@@ -84,23 +88,32 @@ N01 creates:
   `last_reconcile_at` for retention.
 - `schema_migrations`: applied embedded migration versions.
 
-Later migrations add users, refresh tokens, rooms, channels, messages, mentions,
-attachments, reactions, invites, bans, roles, member roles, read states, audit
-log, settings, and the pending attachment deletion queue.
+N02 adds:
+
+- `users`: account ID, unique public key, lowercase unique username, display
+  name, optional avatar URL, timestamps, and `banned_until`.
+- `auth_challenges`: single-use challenges bound to a public key and nest.
+- `auth_token_families` and `refresh_tokens`: rotation chains with SHA-256 token
+  hashes and revocation state.
+- `auth_audit`: credential-free authentication event rows.
+
+Later migrations add rooms, channels, messages, mentions, attachments, reactions,
+invites, bans, roles, member roles, read states, the general audit log, settings,
+and the pending attachment deletion queue.
 
 ## Storage and lifecycle
 
 - SQLite uses `modernc.org/sqlite` (pure Go), WAL journaling, a busy timeout,
   foreign keys, and `auto_vacuum=INCREMENTAL` at first creation. The DSN applies
   these pragmas to every pooled connection.
-- The data directory is created 0700; the database, WAL/SHM files, and nest key
-  are 0600.
+- The data directory is created 0700; the database, WAL/SHM files, nest identity
+  key, and auth signing key are 0600.
 - Migrations are embedded and applied at startup before the listener accepts
   traffic. They are forward-only; rollback is restoring a backup.
-- `serve` starts the store, migrations, nest identity, key, HTTP listener, and
-  drains on SIGTERM for up to `shutdown_timeout`. Shutdown order will become:
-  stop accepting requests, close gateway sessions, stop workers, close the
-  database.
+- `serve` starts the store, migrations, nest identity, keys, auth service, HTTP
+  listener, and drains on SIGTERM for up to `shutdown_timeout`. Shutdown order
+  will become: stop accepting requests, close gateway sessions, stop workers,
+  close the database.
 - `/healthz` is liveness; `/readyz` pings SQLite and returns 503 on failure.
 
 ## Versioning and compatibility

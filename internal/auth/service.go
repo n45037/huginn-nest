@@ -198,7 +198,7 @@ func (s *Service) Challenge(ctx context.Context, publicKey, source, requestID st
 		return Challenge{}, withCause(ErrInternal, err)
 	}
 	value := base64.RawURLEncoding.EncodeToString(raw)
-	now := s.now().UTC()
+	now := s.now().UTC().Truncate(time.Millisecond)
 	expires := now.Add(s.challengeTTL)
 
 	if err := s.store.CreateAuthChallenge(ctx, store.AuthChallenge{
@@ -267,7 +267,7 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 		DisplayName: displayName,
 		Challenge:   input.Challenge,
 		NestID:      s.nestID,
-		Now:         s.now().UTC(),
+		Now:         s.now().UTC().Truncate(time.Millisecond),
 	})
 	if err != nil {
 		s.audit(ctx, requestID, "register", "failure", "", "store_rejected")
@@ -309,7 +309,7 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput, source, request
 		return TokenPair{}, ErrInvalidSignature
 	}
 
-	used, err := s.store.ConsumeAuthChallenge(ctx, input.Challenge, input.PublicKey, s.nestID, s.now().UTC())
+	used, err := s.store.ConsumeAuthChallenge(ctx, input.Challenge, input.PublicKey, s.nestID, s.now().UTC().Truncate(time.Millisecond))
 	if err != nil {
 		return TokenPair{}, withCause(ErrInternal, err)
 	}
@@ -326,7 +326,7 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput, source, request
 	if err != nil {
 		return TokenPair{}, withCause(ErrInternal, err)
 	}
-	if user.Banned(s.now().UTC()) {
+	if user.Banned(s.now().UTC().Truncate(time.Millisecond)) {
 		s.audit(ctx, requestID, "verify", "failure", user.ID, "banned")
 		return TokenPair{}, ErrForbidden
 	}
@@ -347,13 +347,13 @@ func (s *Service) Authenticate(ctx context.Context, authorization, requestID str
 		s.audit(ctx, requestID, "authorize", "failure", "", "missing_bearer")
 		return Principal{}, ErrUnauthorized
 	}
-	claims, err := parseAccessToken(s.key, raw, s.nestID, s.now().UTC())
+	claims, err := parseAccessToken(s.key, raw, s.nestID, s.now().UTC().Truncate(time.Millisecond))
 	if err != nil {
 		s.audit(ctx, requestID, "authorize", "failure", "", errorCode(err))
 		return Principal{}, err
 	}
 
-	user, err := s.store.AuthPrincipal(ctx, claims.Subject, claims.Family, s.now().UTC())
+	user, err := s.store.AuthPrincipal(ctx, claims.Subject, claims.Family, s.now().UTC().Truncate(time.Millisecond))
 	if errors.Is(err, store.ErrTokenRevoked) {
 		s.audit(ctx, requestID, "authorize", "failure", claims.Subject, "token_revoked")
 		return Principal{}, ErrTokenRevoked

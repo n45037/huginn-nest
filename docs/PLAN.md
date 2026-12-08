@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N01 foundation complete
+Status: N02 identity and auth complete
 Updated: 2026-12-08
 Repository: `huginn-nest`
 
@@ -132,13 +132,13 @@ Rules:
 
 ## 6. Protocol and compatibility
 
-- `huginn-protocol` is normative. The nest vendors a pinned snapshot in `spec/` and records `SPEC_VERSION`.
-- `/.well-known/huginn-nest.json` advertises:
-  - `nest_id`, name, description, icon.
-  - `api.versions` and `gateway.versions`.
-  - `features` (`text`, `voice`, `video`, `attachments`, `lua`, `retention`).
-  - `limits` (message length, attachment size, channel count).
-  - `public_key` for flock registration.
+- `huginn-protocol` is normative. The nest vendors a pinned snapshot in `spec/` and records `SPEC_VERSION` plus the source and manifest hash in `SPEC_SOURCE`.
+- `/.well-known/huginn` advertises:
+  - `spec_version` and the `nest` summary (`id`, `name`, description, icon, public URL).
+  - `api.versions`/`api.base_url` and `gateway.versions`/`gateway.url`.
+  - open `features` flags and `limits` (`message_length`, `attachment_mb`).
+  - `software` and `public_key` for flock registration.
+- `/.well-known/huginn-nest.json` remains a deprecated alias of the same document.
 - API v1 is additive-only. Never remove or rename a v1 field.
 - Unknown fields and unknown gateway events are ignored by clients.
 - Deprecations get at least two minor releases and twelve months.
@@ -236,7 +236,7 @@ Video (N11):
 | Chunk | Status | File |
 |---|---|---|
 | N01 Foundation and meta | complete | `plans/01-foundation.md` |
-| N02 Identity and auth | not started | `plans/02-identity-auth.md` (not materialized) |
+| N02 Identity and auth | complete | `plans/02-identity-auth.md` |
 | N03 Rooms and channels | not started | `plans/03-rooms-channels.md` (not materialized) |
 | N04 Gateway | not started | `plans/04-gateway.md` (not materialized) |
 | N05 Text messaging | not started | `plans/05-text-messaging.md` (not materialized) |
@@ -296,8 +296,8 @@ Create ADRs in `docs/adr/` for:
 ## 16. Current state
 
 - N01 foundation is complete: Fiber app, SQLite with migrations, meta endpoints, nest identity key, Docker, CI, and docs.
+- N02 identity and auth is complete: the `1.0.0-rc.1` snapshot is vendored, the normative meta responses are served, and challenge/registration/verify/refresh/logout, bearer authentication, rate limits, and auth audit work.
 - Git repository is initialized with local commits; no remote yet.
-- `spec/` is a placeholder and `SPEC_VERSION` is `unreleased`; the protocol snapshot lands when `huginn-protocol` P01 publishes one.
-- The well-known and `/api/v1/nest` shapes are provisional drafts pending protocol P01.
-- Only `plans/01-foundation.md` is materialized.
-- Start at N02: materialize `plans/02-identity-auth.md` before coding.
+- `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
+- `plans/01-foundation.md` and `plans/02-identity-auth.md` are complete.
+- Start at N03 (rooms and channels): materialize `plans/03-rooms-channels.md` before coding.
