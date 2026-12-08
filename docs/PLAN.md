@@ -1,0 +1,302 @@
+# PLAN.md — Huginn Nest
+
+Status: pre-bootstrap, planning docs only
+Updated: 2026-12-08
+Repository: `huginn-nest`
+
+## 1. Vision
+
+Build the self-hosted Huginn nest: a single-binary, Discord-like community server written in Go with Fiber v3. The nest is authoritative for its own community: identity records, rooms, channels, messages, permissions, moderation, gateway events, and the WebRTC SFU for voice and video.
+
+A nest must:
+
+- Run from one binary plus a data directory.
+- Work without any central account service.
+- Let an owner create rooms and many text/voice channels.
+- Keep serving old clients after new features are added.
+- Enforce every permission server-side.
+- Let the owner cap total message history and reclaim disk asynchronously.
+- Stay operable by one person with a backup and an upgrade command.
+
+## 2. Non-goals
+
+For v1:
+
+- Federation between nests.
+- End-to-end encrypted channels or DMs.
+- Direct messages.
+- A web client.
+- A plugin marketplace or unsandboxed scripts.
+- A separate media server process; the SFU is embedded behind an interface.
+- Multi-tenant hosting of many independent communities in one process.
+- App-store distribution. Releases are GitHub binaries and a Docker image.
+
+## 3. Stack and pinned versions
+
+| Area | Choice |
+|---|---|
+| Language | Go 1.26+ (local toolchain 1.27.4) |
+| HTTP | Fiber v3.7 |
+| Database | SQLite via `modernc.org/sqlite` (pure Go), WAL, FTS5, `auto_vacuum=INCREMENTAL` |
+| Future database | PostgreSQL adapter behind the store interface |
+| WebRTC | Pion v4 |
+| Lua | `gopher-lua` sandbox (N12) |
+| Auth | Ed25519 challenge-response, short-lived JWT access token, rotating refresh token |
+| IDs | ULID with type prefixes |
+| Logging | `log/slog` |
+| Config | TOML + environment overrides |
+| Migrations | Embedded SQL, forward-only |
+| Packaging | Single binary, Docker image, compose example |
+
+## 4. Architecture
+
+```text
+nest/
+  cmd/nest/                  main binary
+  internal/
+    config/                  TOML + env config
+    http/                    Fiber routes, middleware, handlers
+    auth/                    Ed25519 challenge, JWT, refresh tokens
+    gateway/                 WebSocket hub, sessions, dispatch, resume
+    domain/                  rooms, channels, messages, roles, members
+    store/                   SQLite, migrations, queries
+    permissions/             bitfield resolution and caching
+    retention/               async eviction and disk reclamation
+    attachments/             upload/download, deletion queue
+    media/                   Pion SFU, voice/video signaling
+    lua/                     sandboxed scripting (later)
+    version/                 API and feature metadata
+  migrations/
+  data/                      runtime data, never committed
+  spec/                      pinned protocol snapshot
+  SPEC_VERSION
+  Dockerfile
+  compose.yaml
+```
+
+Rules:
+
+- Handlers do not contain SQL. Use store methods.
+- Domain logic does not know about Fiber.
+- Permissions are resolved in one place and applied at the HTTP and gateway boundary.
+- The gateway hub owns session state; handlers publish events through it.
+- The retention worker and attachment cleanup worker are separate goroutines with explicit shutdown.
+- The SFU is embedded in v1 but sits behind an interface so it can be split later.
+- The app wires dependencies in `cmd/nest`; packages do not reach into each other's internals.
+
+### Runtime model
+
+- Fiber serves HTTP and WebSocket on one listener.
+- A gateway hub tracks sessions, sequence numbers, and a bounded resume buffer.
+- A retention worker wakes on a signal or interval, deletes batches, and reclaims disk.
+- An attachment cleanup worker drains `pending_file_deletions` with retries and backoff.
+- The SFU owns peer connections per voice channel.
+- Shutdown order: stop accepting requests, close gateway sessions, stop workers, close the database.
+
+### Request flow
+
+```text
+HTTP request -> middleware (request ID, auth, rate limit) -> handler
+             -> permission check -> domain service -> store -> SQLite
+             -> gateway publish (if an event is required) -> response
+```
+
+## 5. Data model
+
+- `nest_meta` — key/value: nest ID, name, created_at, schema version.
+- `users` — id, public_key, display_name, avatar_key, created_at, banned_until.
+- `refresh_tokens` — id, user_id, token_hash, expires_at, revoked_at, rotated_from.
+- `rooms` — id, name, position, created_at.
+- `channels` — id, room_id, type (`text`, `voice`, `video`), name, topic, position, created_at.
+- `messages` — id (ULID), channel_id, author_id, content, embeds (JSON), created_at, edited_at, reply_to (soft reference; missing parent renders as deleted), nonce.
+- `message_mentions` — message_id, user_id.
+- `attachments` — id, message_id, filename, content_type, size, storage_key (ON DELETE CASCADE).
+- `reactions` — message_id, user_id, emoji.
+- `invites` — code, created_by, expires_at, max_uses, uses.
+- `bans` — user_id, reason, expires_at.
+- `roles` — id, name, color, permissions, position, hoist.
+- `member_roles` — user_id, role_id.
+- `read_states` — user_id, channel_id, last_read_message_id, last_read_at.
+- `audit_log` — id, actor_id, action, target, metadata, created_at.
+- `nest_settings` — key/value, including retention config.
+- `nest_stats` — message_count, last_eviction_at, last_reconcile_at.
+- `pending_file_deletions` — id, storage_key, attempts, next_attempt_at, created_at.
+- `lua_scripts` — later, with capability manifest and enabled flag.
+
+Rules:
+
+- Deleting a message cascades to mentions, reactions, and attachments; replies keep the soft `reply_to` reference and render as "original message deleted".
+- Read states store `last_read_at` as a fallback, so evicting the cursor message does not mark the channel unread again.
+- FTS5 triggers remove the search row automatically.
+- Attachments are per-message in v1. If attachment reuse is added later, deletion needs reference counting.
+
+## 6. Protocol and compatibility
+
+- `huginn-protocol` is normative. The nest vendors a pinned snapshot in `spec/` and records `SPEC_VERSION`.
+- `/.well-known/huginn-nest.json` advertises:
+  - `nest_id`, name, description, icon.
+  - `api.versions` and `gateway.versions`.
+  - `features` (`text`, `voice`, `video`, `attachments`, `lua`, `retention`).
+  - `limits` (message length, attachment size, channel count).
+  - `public_key` for flock registration.
+- API v1 is additive-only. Never remove or rename a v1 field.
+- Unknown fields and unknown gateway events are ignored by clients.
+- Deprecations get at least two minor releases and twelve months.
+- Contract tests run the vendored fixtures against the live API and gateway.
+- The nest must keep serving older clients with roughly the same responses after upgrades.
+
+## 7. Message retention
+
+Retention is a global, owner-controlled cap on total messages in the nest. It is off by default.
+
+Configuration in `nest_settings`:
+
+```toml
+[retention]
+enabled = false
+max_messages = 100000
+batch_size = 1000
+check_interval = "30s"
+```
+
+Semantics:
+
+- Owner-only `GET /api/v1/nest/retention` and `PATCH /api/v1/nest/retention`.
+- Enabling retention triggers an immediate reconciliation and drain.
+- Oldest messages first, ordered by `(created_at, id)`.
+- Soft limit: the count may exceed the limit by one batch while the worker catches up.
+- Insert/delete updates `nest_stats.message_count` in the same transaction.
+- A successful insert that crosses the limit sends a non-blocking signal to the worker.
+- The worker deletes in batches with hysteresis, then runs `incremental_vacuum` and periodically truncates the WAL.
+- Attachment files are queued in `pending_file_deletions`; the cleanup worker retries with backoff. Manual deletes use the same queue.
+- Eviction emits one `MESSAGES_PRUNED` gateway event per affected channel per batch: `{channel_id, before_message_id, deleted_count}`. A null `before_message_id` means clear the channel cache.
+- Metrics: message count, evicted count, retention lag, last run time. Warn when inserts outpace eviction.
+- `auto_vacuum=INCREMENTAL` must be set when the database is first created. Enabling it later requires a one-time `VACUUM`.
+- `VACUUM` is an explicit admin action, never part of the request path.
+
+A future `max_total_bytes` uses the same eviction path. Attachments dominate disk usage, so byte-based retention is a likely v1.1 feature.
+
+## 8. Lua scripting (later)
+
+Design hooks now; implement in N12 after permissions are stable.
+
+- Runtime: `gopher-lua`, sandboxed.
+- Skip `os`, `io`, `package`, `debug`; allow `base`, `table`, `string`, `math`, `utf8`.
+- Capability manifest per script: `messages.send`, `messages.read`, `members.read`, `voice.read`, `storage`.
+- Event hooks: `on_message`, `on_member_join`, `on_member_leave`, `on_voice_state`, `on_command`.
+- `huginn` module: `send_message`, `reply`, `register_command`, `get_member`, `storage_get`, `storage_set`.
+- Resource limits: instruction count, memory, wall clock, and a per-script storage quota.
+- Admin API for upload, enable/disable, logs, and capability review.
+
+## 9. Voice and video
+
+Voice (N10):
+
+- Voice state model, join/leave, permissions.
+- Pion v4 SFU per voice channel; RTP forwarding.
+- ICE server config, public IP/UDP port, TURN documentation.
+- Gateway voice signaling and speaking events.
+- Load test with headless peers.
+
+Video (N11):
+
+- Video track publish/subscribe and simulcast.
+- Screen share track with source metadata.
+- Subscription management and bandwidth hints.
+- Gateway events and `STREAM` permission.
+
+## 10. Security model
+
+- Treat every request body, header, filename, and WebSocket payload as untrusted.
+- Enforce authentication and permissions on every protected route and dispatch.
+- Parameterized SQL only.
+- Validate upload content type and size; never trust the filename for storage paths.
+- Prevent SSRF in flock/health/attachment URL fetches.
+- Rate-limit auth, message sends, uploads, invites, and gateway connections.
+- Hash refresh tokens at rest; rotate on use; revoke on logout.
+- Nest private keys live in the data directory with restrictive permissions; never log or commit them.
+- Never log tokens, private keys, message contents, or IP addresses without a retention policy.
+- Lua scripts get capabilities, not ambient authority.
+- Run behind TLS in production; document the reverse-proxy setup.
+
+## 11. Milestones
+
+| Milestone | Outcome |
+|---|---|
+| M0 Foundations | N01: Fiber app, SQLite, well-known, health, Docker, CI |
+| M1 Text MVP | N02–N05: auth, rooms/channels, gateway, messages |
+| M2 Community | N06–N09: invites/members, roles/moderation, attachments/reactions, retention |
+| M3 Voice | N10: voice signaling and SFU |
+| M4 Video | N11: video and screen share |
+| M5 Lua | N12: sandboxed scripting |
+| M6 Release | N13: hardening, backup, metrics, release |
+
+## 12. Chunk index
+
+| Chunk | Status | File |
+|---|---|---|
+| N01 Foundation and meta | not started | `plans/01-foundation.md` |
+| N02 Identity and auth | not started | `plans/02-identity-auth.md` (not materialized) |
+| N03 Rooms and channels | not started | `plans/03-rooms-channels.md` (not materialized) |
+| N04 Gateway | not started | `plans/04-gateway.md` (not materialized) |
+| N05 Text messaging | not started | `plans/05-text-messaging.md` (not materialized) |
+| N06 Invites and members | not started | `plans/06-invites-members.md` (not materialized) |
+| N07 Roles, permissions, moderation | not started | `plans/07-roles-permissions.md` (not materialized) |
+| N08 Attachments and reactions | not started | `plans/08-attachments-reactions.md` (not materialized) |
+| N09 Message retention and disk management | not started | `plans/09-retention.md` (not materialized) |
+| N10 Voice signaling and SFU | not started | `plans/10-voice.md` (not materialized) |
+| N11 Video and screen share | not started | `plans/11-video.md` (not materialized) |
+| N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |
+| N13 Hardening and release | not started | `plans/13-hardening-release.md` (not materialized) |
+
+Each chunk has 3–5 tasks and must fit in one session. See `AGENTS.md` for the stop rule.
+
+## 13. Cross-repo contracts
+
+- `huginn-protocol` — normative OpenAPI, AsyncAPI, JSON Schema, and fixtures.
+- `huginn-client` — reference client; consumes the nest API and gateway.
+- `huginn-flock` — discovery; receives signed nest listings and health checks.
+- This repo — server implementation and nest-side compatibility.
+
+Rules:
+
+- Protocol changes start in `huginn-protocol`, then land here, then in the client and flock.
+- Do not change wire behavior in a nest-only session.
+- The nest must keep serving v1 responses for old clients.
+- Flock registration uses the nest keypair and the signed challenge flow defined by the protocol.
+- If a change affects client behavior, note it in the hand-off.
+
+## 14. Risks
+
+| Risk | Mitigation |
+|---|---|
+| SQLite write contention | WAL, busy timeout, single writer, read pool if needed, Postgres adapter path |
+| Retention deletes data users expected to keep | Off by default, owner-only config, explicit warning, backups documented, soft limit with metrics |
+| SQLite does not shrink after deletes | `auto_vacuum=INCREMENTAL` at creation, periodic `incremental_vacuum`, WAL checkpoint truncate |
+| WebRTC NAT and device complexity | Voice after text MVP, Pion, TURN docs, real-network test plan |
+| Lua sandbox escapes | Capability model, instruction/memory/time limits, security tests |
+| Protocol drift | Vendored spec, fixtures, contract tests, compatibility matrix |
+| Permission bugs | One resolver, server-side checks, permission matrix tests |
+| Migration failures | Forward-only migrations, backup before destructive changes, integrity check in N13 |
+| Abuse and DoS | Rate limits, request size limits, auth backoff, upload quotas |
+| Single-binary scope creep | 3–5 task chunks, hard stop rule, milestone gates |
+
+## 15. Decisions and ADRs
+
+Create ADRs in `docs/adr/` for:
+
+- SQLite with `modernc.org/sqlite` and the Postgres adapter boundary.
+- Auth and refresh-token model.
+- Gateway session and resume buffer design.
+- Retention semantics and disk reclamation.
+- Embedded SFU and the split path.
+- Lua sandbox and capability model.
+- Backup and upgrade strategy.
+
+## 16. Current state
+
+- No code yet.
+- No git repository yet; N01 initializes it.
+- No vendored protocol snapshot yet; N01 adds `spec/` and `SPEC_VERSION` once `huginn-protocol` P01 exists.
+- Only `plans/01-foundation.md` is materialized.
+- Start at N01.
