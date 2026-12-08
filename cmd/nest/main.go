@@ -71,11 +71,13 @@ func run(args []string) int {
 		return 0
 	case "invite":
 		return inviteCommand(args)
+	case "member":
+		return memberCommand(args)
 	case "help", "-h", "--help":
 		printUsage(os.Stdout)
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, version)\n", command)
+		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, member, version)\n", command)
 		return 2
 	}
 }
@@ -84,6 +86,7 @@ func printUsage(out *os.File) {
 	_, _ = fmt.Fprintln(out, `usage:
   nest [serve]              start the nest
   nest invite <command>     manage invites (create, list, revoke)
+  nest member <command>     manage member roles (roles, role add/remove)
   nest version              print the build version`)
 }
 
@@ -189,6 +192,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		ResumeWindow:      cfg.Gateway.ResumeWindow.Std(),
 		MaxPayloadBytes:   cfg.Gateway.MaxPayloadBytes,
 		Auth:              authService,
+		ChannelAuthorizer: permResolver,
 		MemberLoader: func(ctx context.Context, userID string) (any, error) {
 			member, err := members.Get(ctx, userID)
 			if err != nil {

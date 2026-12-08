@@ -48,6 +48,13 @@ type Authenticator interface {
 	CheckSession(ctx context.Context, userID, familyID string) (auth.Principal, error)
 }
 
+// ChannelAuthorizer filters channel-scoped dispatches. Implementations must
+// resolve the user's current VIEW_CHANNEL permission.
+type ChannelAuthorizer interface {
+	CanViewChannel(ctx context.Context, userID string, isOwner bool, channelID string) (bool, error)
+	ViewableChannels(ctx context.Context, userID string, isOwner bool) (map[string]struct{}, error)
+}
+
 // Config configures the gateway hub.
 type Config struct {
 	Version                 string
@@ -59,6 +66,7 @@ type Config struct {
 	ResumeHistory           int
 	ConnectionRatePerMinute int
 	Auth                    Authenticator
+	ChannelAuthorizer       ChannelAuthorizer
 	// MemberLoader returns the REST Member representation sent as the joining
 	// member's own member.add after READY. Nil disables the self event.
 	MemberLoader func(ctx context.Context, userID string) (any, error)
@@ -68,10 +76,11 @@ type Config struct {
 
 // Event is one buffered dispatch event for a user stream.
 type Event struct {
-	Seq  uint64
-	Name string
-	Data json.RawMessage
-	At   time.Time
+	Seq       uint64
+	Name      string
+	Data      json.RawMessage
+	ChannelID string
+	At        time.Time
 }
 
 type userStream struct {
@@ -79,6 +88,7 @@ type userStream struct {
 	events   []Event
 	sessions map[*Session]struct{}
 	online   bool
+	isOwner  bool
 }
 
 type resumeRecord struct {
@@ -183,7 +193,76 @@ func (h *Hub) Publish(event string, data any) error {
 		return ErrClosed
 	}
 	for _, stream := range h.users {
-		h.appendEventLocked(stream, event, raw)
+		h.appendEventLocked(stream, event, raw, "")
+	}
+	return nil
+}
+
+// PublishChannel sends a channel-scoped event only to user streams that
+// currently hold VIEW_CHANNEL. The check runs outside the hub lock; a failed
+// check denies delivery. Events are stored with their channel ID so replay can
+// re-check the resuming member's current visibility.
+func (h *Hub) PublishChannel(channelID, event string, data any) error {
+	if channelID == "" {
+		return errors.New("gateway: channel id is required")
+	}
+	if !eventNamePattern.MatchString(event) {
+		return fmt.Errorf("gateway: invalid event name %q", event)
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("gateway: marshal %s: %w", event, err)
+	}
+
+	type target struct {
+		userID  string
+		isOwner bool
+	}
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return ErrClosed
+	}
+	targets := make([]target, 0, len(h.users))
+	for userID, stream := range h.users {
+		targets = append(targets, target{userID: userID, isOwner: stream.isOwner})
+	}
+	authorizer := h.cfg.ChannelAuthorizer
+	h.mu.Unlock()
+
+	allowed := make([]string, 0, len(targets))
+	if authorizer == nil {
+		for _, candidate := range targets {
+			allowed = append(allowed, candidate.userID)
+		}
+	} else {
+		for _, candidate := range targets {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			ok, err := authorizer.CanViewChannel(ctx, candidate.userID, candidate.isOwner, channelID)
+			cancel()
+			if err != nil {
+				h.logger.Warn("channel audience check failed",
+					"user_id", candidate.userID,
+					"channel_id", channelID,
+					"error", err,
+				)
+				continue
+			}
+			if ok {
+				allowed = append(allowed, candidate.userID)
+			}
+		}
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return ErrClosed
+	}
+	for _, userID := range allowed {
+		if stream := h.users[userID]; stream != nil {
+			h.appendEventLocked(stream, event, raw, channelID)
+		}
 	}
 	return nil
 }
@@ -323,8 +402,10 @@ func (h *Hub) remove(session *Session) {
 }
 
 // attach authenticates a session into a user stream, sends READY (and replay),
-// and updates presence. It returns false when the session must close.
-func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken string, selfMember json.RawMessage) bool {
+// and updates presence. It returns false when the session must close. viewable
+// is the user's current channel-visibility snapshot for replay; nil disables
+// channel filtering (authorizer not configured).
+func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken string, selfMember json.RawMessage, viewable map[string]struct{}) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
@@ -343,6 +424,7 @@ func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken str
 		}
 		h.users[userID] = stream
 	}
+	stream.isOwner = principal.User.IsOwner
 
 	resumed := false
 	var lastAck uint64
@@ -404,6 +486,11 @@ func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken str
 			if event.Seq <= lastAck {
 				continue
 			}
+			if event.ChannelID != "" && viewable != nil {
+				if _, ok := viewable[event.ChannelID]; !ok {
+					continue
+				}
+			}
 			message, err := json.Marshal(dispatchMessage(event.Seq, event.Name, event.Data))
 			if err != nil {
 				h.logger.Error("replay marshal failed", "event", event.Name, "error", err)
@@ -424,7 +511,7 @@ func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken str
 	// sessions already have the event in their replay stream, if it is still
 	// buffered.
 	if !resumed && len(selfMember) > 0 {
-		h.appendEventLocked(stream, eventMemberAdd, selfMember)
+		h.appendEventLocked(stream, eventMemberAdd, selfMember, "")
 	}
 
 	if !wasOnline {
@@ -490,6 +577,12 @@ func (h *Hub) loadSelfMember(userID string) json.RawMessage {
 	return raw
 }
 
+func (h *Hub) loadViewableChannels(principal auth.Principal) (map[string]struct{}, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return h.cfg.ChannelAuthorizer.ViewableChannels(ctx, principal.User.ID, principal.User.IsOwner)
+}
+
 func (h *Hub) canReplayLocked(stream *userStream, lastAck uint64) bool {
 	if lastAck > stream.seq {
 		return false
@@ -505,24 +598,25 @@ func (h *Hub) canReplayLocked(stream *userStream, lastAck uint64) bool {
 
 func (h *Hub) publishAllLocked(event string, data json.RawMessage) {
 	for _, stream := range h.users {
-		h.appendEventLocked(stream, event, data)
+		h.appendEventLocked(stream, event, data, "")
 	}
 }
 
 func (h *Hub) publishToUserLocked(userID, event string, data json.RawMessage) {
 	if stream := h.users[userID]; stream != nil {
-		h.appendEventLocked(stream, event, data)
+		h.appendEventLocked(stream, event, data, "")
 	}
 }
 
-func (h *Hub) appendEventLocked(stream *userStream, event string, data json.RawMessage) {
+func (h *Hub) appendEventLocked(stream *userStream, event string, data json.RawMessage, channelID string) {
 	now := h.now().UTC().Truncate(time.Millisecond)
 	stream.seq++
 	stream.events = append(stream.events, Event{
-		Seq:  stream.seq,
-		Name: event,
-		Data: data,
-		At:   now,
+		Seq:       stream.seq,
+		Name:      event,
+		Data:      data,
+		ChannelID: channelID,
+		At:        now,
 	})
 
 	cutoff := now.Add(-h.cfg.ResumeWindow)

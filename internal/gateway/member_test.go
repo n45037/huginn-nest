@@ -70,7 +70,7 @@ func TestSelfMemberAddFreshAttachAndResume(t *testing.T) {
 	if len(selfMember) == 0 {
 		t.Fatal("self member payload is empty")
 	}
-	if !env.hub.attach(session, userA, "", selfMember) {
+	if !env.hub.attach(session, userA, "", selfMember, nil) {
 		t.Fatal("attach returned false")
 	}
 
@@ -125,7 +125,7 @@ func TestSelfMemberAddFreshAttachAndResume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newSession resumed: %v", err)
 	}
-	if !env.hub.attach(resumed, userA, ready.ResumeToken, nil) {
+	if !env.hub.attach(resumed, userA, ready.ResumeToken, nil, nil) {
 		t.Fatal("resumed attach returned false")
 	}
 	resumedReady := readSessionMessage(t, resumed)

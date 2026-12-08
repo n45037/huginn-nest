@@ -143,7 +143,17 @@ func (h *Hub) Serve(conn *websocket.Conn) {
 	if identify.ResumeToken == "" {
 		selfMember = h.loadSelfMember(principal.User.ID)
 	}
-	if !h.attach(session, principal, identify.ResumeToken, selfMember) {
+	var viewable map[string]struct{}
+	if h.cfg.ChannelAuthorizer != nil {
+		var err error
+		viewable, err = h.loadViewableChannels(principal)
+		if err != nil {
+			h.logger.Warn("channel visibility load failed", "user_id", principal.User.ID, "error", err)
+			session.Close(closeInternal, "internal error")
+			return
+		}
+	}
+	if !h.attach(session, principal, identify.ResumeToken, selfMember, viewable) {
 		return
 	}
 	_ = conn.SetReadDeadline(time.Time{})

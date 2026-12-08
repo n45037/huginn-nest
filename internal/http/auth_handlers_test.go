@@ -134,6 +134,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		ResumeWindow:      5 * time.Minute,
 		MaxPayloadBytes:   1 << 20,
 		Auth:              service,
+		ChannelAuthorizer: permResolver,
 		MemberLoader: func(ctx context.Context, userID string) (any, error) {
 			member, err := members.Get(ctx, userID)
 			if err != nil {

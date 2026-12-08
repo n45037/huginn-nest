@@ -97,12 +97,48 @@ func (n *nullableString) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (s *server) requirePermission(c fiber.Ctx, bit permissions.Set) error {
+func (s *server) resolvePermissions(c fiber.Ctx, channelID string) (permissions.Set, error) {
 	principal := currentPrincipal(c)
-	if permissions.ForUser(principal.User.IsOwner).Has(bit) {
-		return nil
+	if s.permissions == nil {
+		return permissions.ForUser(principal.User.IsOwner), nil
 	}
-	return fiber.ErrForbidden
+	return s.permissions.Resolve(c.Context(), principal.User.ID, principal.User.IsOwner, channelID)
+}
+
+func (s *server) requirePermission(c fiber.Ctx, bit permissions.Set) error {
+	resolved, err := s.resolvePermissions(c, "")
+	if err != nil {
+		return err
+	}
+	if !resolved.Has(bit) {
+		return fiber.ErrForbidden
+	}
+	return nil
+}
+
+// requireChannelPermission resolves channel permissions and enforces bit. A
+// missing VIEW_CHANNEL always looks absent (404). bit == 0 checks visibility
+// only.
+func (s *server) requireChannelPermission(c fiber.Ctx, channelID string, bit permissions.Set) (permissions.Set, error) {
+	resolved, err := s.resolvePermissions(c, channelID)
+	if err != nil {
+		return 0, err
+	}
+	if !resolved.Has(permissions.ViewChannel) {
+		return 0, fiber.ErrNotFound
+	}
+	if bit != 0 && !resolved.Has(bit) {
+		return 0, fiber.ErrForbidden
+	}
+	return resolved, nil
+}
+
+func (s *server) canViewChannel(c fiber.Ctx, channelID string) (bool, error) {
+	resolved, err := s.resolvePermissions(c, channelID)
+	if err != nil {
+		return false, err
+	}
+	return resolved.Has(permissions.ViewChannel), nil
 }
 
 func (s *server) listRooms(c fiber.Ctx) error {
@@ -179,25 +215,38 @@ func (s *server) deleteRoom(c fiber.Ctx) error {
 }
 
 func (s *server) listChannels(c fiber.Ctx) error {
-	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.ViewChannel) {
-		return c.JSON(listResponse[channelResponse]{
-			Items: []channelResponse{},
-			Page:  pageInfo{},
-		})
-	}
 	roomID := c.Query("room_id")
 	scope := channelsScope(roomID)
 	offset, limit, ok := pageParams(c, scope)
 	if !ok {
 		return nil
 	}
-	channels, total, err := s.community.ListChannels(c.Context(), roomID, offset, limit)
+	channels, err := s.community.ListAllChannels(c.Context(), roomID)
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
-	items := make([]channelResponse, 0, len(channels))
+	visible := make([]store.Channel, 0, len(channels))
 	for _, channel := range channels {
+		allowed, err := s.canViewChannel(c, channel.ID)
+		if err != nil {
+			return err
+		}
+		if allowed {
+			visible = append(visible, channel)
+		}
+	}
+
+	total := int64(len(visible))
+	start := offset
+	if start > len(visible) {
+		start = len(visible)
+	}
+	end := start + limit
+	if end > len(visible) {
+		end = len(visible)
+	}
+	items := make([]channelResponse, 0, end-start)
+	for _, channel := range visible[start:end] {
 		items = append(items, channelJSON(channel))
 	}
 	return c.JSON(listResponse[channelResponse]{
@@ -230,9 +279,8 @@ func (s *server) createChannel(c fiber.Ctx) error {
 }
 
 func (s *server) getChannel(c fiber.Ctx) error {
-	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.ViewChannel) {
-		return writeAPIError(c, fiber.StatusNotFound, "not_found", "Resource not found.", nil)
+	if _, err := s.requireChannelPermission(c, c.Params("channel_id"), 0); err != nil {
+		return err
 	}
 	channel, err := s.community.GetChannel(c.Context(), c.Params("channel_id"))
 	if err != nil {

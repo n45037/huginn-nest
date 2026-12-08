@@ -76,11 +76,10 @@ func (o *optionalEmbeds) UnmarshalJSON(data []byte) error {
 }
 
 func (s *server) listMessages(c fiber.Ctx) error {
-	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.ViewChannel) {
-		return writeAPIError(c, fiber.StatusNotFound, "not_found", "Resource not found.", nil)
-	}
 	channelID := c.Params("channel_id")
+	if _, err := s.requireChannelPermission(c, channelID, 0); err != nil {
+		return err
+	}
 
 	limit := defaultPageLimit
 	if raw := c.Query("limit"); raw != "" {
@@ -178,8 +177,10 @@ func (s *server) listMessages(c fiber.Ctx) error {
 
 func (s *server) createMessage(c fiber.Ctx) error {
 	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.SendMessages) {
-		return fiber.ErrForbidden
+	channelID := c.Params("channel_id")
+	resolved, err := s.requireChannelPermission(c, channelID, permissions.SendMessages)
+	if err != nil {
+		return err
 	}
 	if allowed, retryAfter := s.messageLimit.allow(principal.User.ID); !allowed {
 		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(retryAfter))
@@ -194,19 +195,19 @@ func (s *server) createMessage(c fiber.Ctx) error {
 	if err := c.Bind().Body(&request); err != nil {
 		return writeAPIError(c, fiber.StatusBadRequest, "invalid_request", "The request body is invalid.", nil)
 	}
-	message, replayed, err := s.community.CreateMessage(c.Context(), c.Params("channel_id"), domain.CreateMessageInput{
+	message, replayed, err := s.community.CreateMessage(c.Context(), channelID, domain.CreateMessageInput{
 		Content:       request.Content,
 		Nonce:         request.Nonce,
 		ReplyTo:       request.ReplyTo,
 		Embeds:        request.Embeds,
 		AttachmentIDs: request.AttachmentIDs,
-	}, principal.User, permissions.ForUser(principal.User.IsOwner).Has(permissions.MentionEveryone))
+	}, principal.User, resolved.Has(permissions.MentionEveryone))
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
 	response := messageJSON(message)
 	if !replayed {
-		s.publishGateway("message.create", response)
+		s.publishChannelEvent(channelID, "message.create", response)
 	}
 	status := fiber.StatusCreated
 	if replayed {
@@ -216,11 +217,11 @@ func (s *server) createMessage(c fiber.Ctx) error {
 }
 
 func (s *server) getMessage(c fiber.Ctx) error {
-	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.ViewChannel) {
-		return writeAPIError(c, fiber.StatusNotFound, "not_found", "Resource not found.", nil)
+	channelID := c.Params("channel_id")
+	if _, err := s.requireChannelPermission(c, channelID, 0); err != nil {
+		return err
 	}
-	message, err := s.community.GetMessage(c.Context(), c.Params("channel_id"), c.Params("message_id"))
+	message, err := s.community.GetMessage(c.Context(), channelID, c.Params("message_id"))
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
@@ -229,44 +230,61 @@ func (s *server) getMessage(c fiber.Ctx) error {
 
 func (s *server) updateMessage(c fiber.Ctx) error {
 	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.ViewChannel) {
-		return writeAPIError(c, fiber.StatusNotFound, "not_found", "Resource not found.", nil)
+	channelID := c.Params("channel_id")
+	resolved, err := s.requireChannelPermission(c, channelID, 0)
+	if err != nil {
+		return err
 	}
 	var request messageUpdateRequest
 	if err := c.Bind().Body(&request); err != nil {
 		return writeAPIError(c, fiber.StatusBadRequest, "invalid_request", "The request body is invalid.", nil)
 	}
-	message, err := s.community.UpdateMessage(c.Context(), c.Params("channel_id"), c.Params("message_id"), domain.UpdateMessageInput{
+	message, err := s.community.UpdateMessage(c.Context(), channelID, c.Params("message_id"), domain.UpdateMessageInput{
 		Content:   request.Content,
 		EmbedsSet: request.Embeds.Set,
 		Embeds:    request.Embeds.Value,
-	}, principal.User, permissions.ForUser(principal.User.IsOwner).Has(permissions.ManageMessages),
-		permissions.ForUser(principal.User.IsOwner).Has(permissions.MentionEveryone))
+	}, principal.User, resolved.Has(permissions.ManageMessages),
+		resolved.Has(permissions.MentionEveryone))
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
 	response := messageJSON(message)
-	s.publishGateway("message.update", response)
+	s.publishChannelEvent(channelID, "message.update", response)
 	return c.JSON(response)
 }
 
 func (s *server) deleteMessage(c fiber.Ctx) error {
 	principal := currentPrincipal(c)
-	if !permissions.ForUser(principal.User.IsOwner).Has(permissions.ViewChannel) {
-		return writeAPIError(c, fiber.StatusNotFound, "not_found", "Resource not found.", nil)
+	channelID := c.Params("channel_id")
+	resolved, err := s.requireChannelPermission(c, channelID, 0)
+	if err != nil {
+		return err
 	}
-	deleted, err := s.community.DeleteMessage(c.Context(), c.Params("channel_id"), c.Params("message_id"), principal.User,
-		permissions.ForUser(principal.User.IsOwner).Has(permissions.ManageMessages))
+	deleted, err := s.community.DeleteMessage(c.Context(), channelID, c.Params("message_id"), principal.User,
+		resolved.Has(permissions.ManageMessages))
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
 	if deleted {
-		s.publishGateway("message.delete", map[string]string{
-			"channel_id": c.Params("channel_id"),
+		s.publishChannelEvent(channelID, "message.delete", map[string]string{
+			"channel_id": channelID,
 			"message_id": c.Params("message_id"),
 		})
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (s *server) publishChannelEvent(channelID, event string, payload any) {
+	if s.gateway == nil {
+		return
+	}
+	if err := s.gateway.PublishChannel(channelID, event, payload); err != nil {
+		s.logger.Warn("gateway channel publish failed",
+			"event", event,
+			"channel_id", channelID,
+			"error", err,
+		)
+	}
 }
 
 func (s *server) publishGateway(event string, payload any) {

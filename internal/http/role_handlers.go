@@ -25,7 +25,6 @@ import (
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/requestid"
 
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/permissions"
@@ -133,7 +132,7 @@ func (s *server) listRoles(c fiber.Ctx) error {
 func (s *server) createRole(c fiber.Ctx) error {
 	actor, err := s.roleActor(c)
 	if err != nil {
-		return s.writeRoleInternal(c, err)
+		return err
 	}
 	var request roleCreateRequest
 	if err := c.Bind().Body(&request); err != nil {
@@ -174,7 +173,7 @@ func (s *server) getRole(c fiber.Ctx) error {
 func (s *server) updateRole(c fiber.Ctx) error {
 	actor, err := s.roleActor(c)
 	if err != nil {
-		return s.writeRoleInternal(c, err)
+		return err
 	}
 	var request roleUpdateRequest
 	if err := c.Bind().Body(&request); err != nil {
@@ -208,7 +207,7 @@ func (s *server) updateRole(c fiber.Ctx) error {
 func (s *server) deleteRole(c fiber.Ctx) error {
 	actor, err := s.roleActor(c)
 	if err != nil {
-		return s.writeRoleInternal(c, err)
+		return err
 	}
 	roleID := c.Params("role_id")
 	if err := s.roles.Delete(c.Context(), actor, roleID); err != nil {
@@ -257,17 +256,4 @@ func (s *server) publishRoleEvent(event string, payload any) {
 		s.permissions.Invalidate()
 	}
 	s.publishGateway(event, payload)
-}
-
-func (s *server) writeRoleInternal(c fiber.Ctx, err error) error {
-	s.logger.Error("role request failed",
-		"request_id", requestid.FromContext(c),
-		"error", err,
-	)
-	return writeAPIError(c,
-		fiber.StatusInternalServerError,
-		"internal",
-		"Internal server error.",
-		nil,
-	)
 }

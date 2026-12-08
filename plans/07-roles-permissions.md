@@ -55,7 +55,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Publish `role.create`/`role.update` with the full `Role` and `role.delete` with `{role_id}` after commit; invalidate the resolver.
   - Tests: CRUD, permissions, hierarchy, default conflicts, pagination, event payloads, audit rows.
 
-- [ ] **Task 4 — Enforcement, channel audience, and operator assignment.**
+- [x] **Task 4 — Enforcement, channel audience, and operator assignment.**
   - Replace every `permissions.ForUser` check with resolver snapshots in room/channel/member/message handlers.
   - Filter hidden channels from list responses and return `404` for hidden get/message routes; enforce `SEND_MESSAGES`, `MANAGE_MESSAGES`, and `MENTION_EVERYONE` per channel.
   - Add channel-scoped gateway publishing: live delivery checks the audience and replay re-checks the resuming user's current `VIEW_CHANNEL` set.
