@@ -381,8 +381,38 @@ func (s *Store) UpdateChannel(ctx context.Context, channelID string, patch Chann
 }
 
 // DeleteChannel removes a channel.
+// DeleteChannel removes a channel and queues its attachment files for deletion.
 func (s *Store) DeleteChannel(ctx context.Context, channelID string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM channels WHERE id = ?`, channelID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin delete channel: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	rows, err := tx.QueryContext(ctx, `
+		SELECT storage_key FROM attachments WHERE channel_id = ?
+	`, channelID)
+	if err != nil {
+		return fmt.Errorf("list channel attachments: %w", err)
+	}
+	keys := make([]string, 0, 4)
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan channel attachment: %w", err)
+		}
+		keys = append(keys, key)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate channel attachments: %w", err)
+	}
+	_ = rows.Close()
+
+	result, err := tx.ExecContext(ctx, `DELETE FROM channels WHERE id = ?`, channelID)
 	if err != nil {
 		return fmt.Errorf("delete channel: %w", err)
 	}
@@ -392,6 +422,17 @@ func (s *Store) DeleteChannel(ctx context.Context, channelID string) error {
 	}
 	if affected == 0 {
 		return ErrNotFound
+	}
+	if len(keys) > 0 {
+		now := time.Now().UTC().Truncate(time.Millisecond)
+		for _, key := range keys {
+			if err := enqueueFileDeletionTx(ctx, tx, key, now); err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete channel: %w", err)
 	}
 	return nil
 }

@@ -238,8 +238,40 @@ func (s *Store) UpdateMessage(
 
 // DeleteMessage removes a message and cascading rows. It reports whether a row
 // existed.
+// DeleteMessage removes a message and queues its attachment files for deletion.
+// The queue insert and message delete are one transaction; files are never
+// unlinked inline.
 func (s *Store) DeleteMessage(ctx context.Context, messageID string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, messageID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin delete message: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	rows, err := tx.QueryContext(ctx, `
+		SELECT storage_key FROM attachments WHERE message_id = ?
+	`, messageID)
+	if err != nil {
+		return false, fmt.Errorf("list message attachments: %w", err)
+	}
+	keys := make([]string, 0, 4)
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			_ = rows.Close()
+			return false, fmt.Errorf("scan message attachment: %w", err)
+		}
+		keys = append(keys, key)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return false, fmt.Errorf("iterate message attachments: %w", err)
+	}
+	_ = rows.Close()
+
+	result, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, messageID)
 	if err != nil {
 		return false, fmt.Errorf("delete message: %w", err)
 	}
@@ -247,7 +279,21 @@ func (s *Store) DeleteMessage(ctx context.Context, messageID string) (bool, erro
 	if err != nil {
 		return false, fmt.Errorf("message delete rows affected: %w", err)
 	}
-	return affected > 0, nil
+	if affected == 0 {
+		return false, nil
+	}
+	if len(keys) > 0 {
+		now := time.Now().UTC().Truncate(time.Millisecond)
+		for _, key := range keys {
+			if err := enqueueFileDeletionTx(ctx, tx, key, now); err != nil {
+				return false, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit delete message: %w", err)
+	}
+	return true, nil
 }
 
 // LastAuthorMessageAt returns the latest message time for an author in a
