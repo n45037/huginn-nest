@@ -49,23 +49,42 @@ func (d Duration) Std() time.Duration {
 	return time.Duration(d)
 }
 
+// AuthConfig controls identity and token behavior.
+type AuthConfig struct {
+	Registration             string   `toml:"registration"`
+	AccessTokenTTL           Duration `toml:"access_token_ttl"`
+	RefreshTokenTTL          Duration `toml:"refresh_token_ttl"`
+	ChallengeTTL             Duration `toml:"challenge_ttl"`
+	RateLimitPerMinute       int      `toml:"rate_limit_per_minute"`
+	RegistrationLimitPerHour int      `toml:"registration_limit_per_hour"`
+}
+
+const (
+	// RegistrationOpen allows anyone with a key to create an account.
+	RegistrationOpen = "open"
+	// RegistrationClosed rejects registration without an invite. Invite
+	// redemption itself lands with the invite table in N06.
+	RegistrationClosed = "closed"
+)
+
 // Config is the complete nest configuration.
 type Config struct {
-	Env             string   `toml:"env"`
-	Host            string   `toml:"host"`
-	Port            int      `toml:"port"`
-	PublicURL       string   `toml:"public_url"`
-	Name            string   `toml:"name"`
-	Description     string   `toml:"description"`
-	DataDir         string   `toml:"data_dir"`
-	DBMaxConns      int      `toml:"db_max_conns"`
-	DBBusyTimeout   Duration `toml:"db_busy_timeout"`
-	ShutdownTimeout Duration `toml:"shutdown_timeout"`
-	ReadTimeout     Duration `toml:"read_timeout"`
-	WriteTimeout    Duration `toml:"write_timeout"`
-	IdleTimeout     Duration `toml:"idle_timeout"`
-	LogLevel        string   `toml:"log_level"`
-	LogFormat       string   `toml:"log_format"`
+	Env             string     `toml:"env"`
+	Host            string     `toml:"host"`
+	Port            int        `toml:"port"`
+	PublicURL       string     `toml:"public_url"`
+	Name            string     `toml:"name"`
+	Description     string     `toml:"description"`
+	DataDir         string     `toml:"data_dir"`
+	DBMaxConns      int        `toml:"db_max_conns"`
+	DBBusyTimeout   Duration   `toml:"db_busy_timeout"`
+	ShutdownTimeout Duration   `toml:"shutdown_timeout"`
+	ReadTimeout     Duration   `toml:"read_timeout"`
+	WriteTimeout    Duration   `toml:"write_timeout"`
+	IdleTimeout     Duration   `toml:"idle_timeout"`
+	LogLevel        string     `toml:"log_level"`
+	LogFormat       string     `toml:"log_format"`
+	Auth            AuthConfig `toml:"auth"`
 }
 
 // Defaults returns the baseline configuration used before TOML and environment
@@ -87,6 +106,14 @@ func Defaults() Config {
 		IdleTimeout:     Duration(60 * time.Second),
 		LogLevel:        "info",
 		LogFormat:       "text",
+		Auth: AuthConfig{
+			Registration:             RegistrationOpen,
+			AccessTokenTTL:           Duration(15 * time.Minute),
+			RefreshTokenTTL:          Duration(30 * 24 * time.Hour),
+			ChallengeTTL:             Duration(60 * time.Second),
+			RateLimitPerMinute:       30,
+			RegistrationLimitPerHour: 20,
+		},
 	}
 }
 
@@ -160,6 +187,13 @@ func applyEnv(cfg *Config) error {
 	setString("HUGINN_LOG_LEVEL", &cfg.LogLevel)
 	setString("HUGINN_LOG_FORMAT", &cfg.LogFormat)
 
+	setString("HUGINN_AUTH_REGISTRATION", &cfg.Auth.Registration)
+	setDuration("HUGINN_AUTH_ACCESS_TOKEN_TTL", &cfg.Auth.AccessTokenTTL)
+	setDuration("HUGINN_AUTH_REFRESH_TOKEN_TTL", &cfg.Auth.RefreshTokenTTL)
+	setDuration("HUGINN_AUTH_CHALLENGE_TTL", &cfg.Auth.ChallengeTTL)
+	setInt("HUGINN_AUTH_RATE_LIMIT_PER_MINUTE", &cfg.Auth.RateLimitPerMinute)
+	setInt("HUGINN_AUTH_REGISTRATION_LIMIT_PER_HOUR", &cfg.Auth.RegistrationLimitPerHour)
+
 	return errors.Join(errs...)
 }
 
@@ -206,6 +240,34 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("log_format must be text or json, got %q", c.LogFormat))
 	}
 
+	switch c.Auth.Registration {
+	case RegistrationOpen, RegistrationClosed:
+	default:
+		errs = append(errs, fmt.Errorf(
+			"auth.registration must be %q or %q, got %q",
+			RegistrationOpen, RegistrationClosed, c.Auth.Registration,
+		))
+	}
+	if c.Auth.AccessTokenTTL <= 0 {
+		errs = append(errs, errors.New("auth.access_token_ttl must be positive"))
+	}
+	if c.Auth.RefreshTokenTTL <= 0 {
+		errs = append(errs, errors.New("auth.refresh_token_ttl must be positive"))
+	}
+	if c.Auth.AccessTokenTTL > 0 && c.Auth.RefreshTokenTTL > 0 &&
+		c.Auth.AccessTokenTTL >= c.Auth.RefreshTokenTTL {
+		errs = append(errs, errors.New("auth.access_token_ttl must be shorter than auth.refresh_token_ttl"))
+	}
+	if c.Auth.ChallengeTTL.Std() < time.Second || c.Auth.ChallengeTTL.Std() > 10*time.Minute {
+		errs = append(errs, errors.New("auth.challenge_ttl must be between 1s and 10m"))
+	}
+	if c.Auth.RateLimitPerMinute < 0 {
+		errs = append(errs, errors.New("auth.rate_limit_per_minute must not be negative"))
+	}
+	if c.Auth.RegistrationLimitPerHour < 0 {
+		errs = append(errs, errors.New("auth.registration_limit_per_hour must not be negative"))
+	}
+
 	return errors.Join(errs...)
 }
 
@@ -237,4 +299,14 @@ func validatePublicURL(raw string) error {
 // DatabasePath returns the SQLite database path inside the data directory.
 func (c Config) DatabasePath() string {
 	return filepath.Join(c.DataDir, "nest.db")
+}
+
+// NestKeyPath returns the nest identity key path.
+func (c Config) NestKeyPath() string {
+	return filepath.Join(c.DataDir, "nest_ed25519.key")
+}
+
+// AuthKeyPath returns the dedicated access-token signing key path.
+func (c Config) AuthKeyPath() string {
+	return filepath.Join(c.DataDir, "auth_ed25519.key")
 }

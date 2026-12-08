@@ -61,6 +61,18 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.PublicURL != "http://localhost:8080" {
 		t.Errorf("public_url = %q", cfg.PublicURL)
 	}
+	if cfg.Auth.Registration != RegistrationOpen {
+		t.Errorf("auth.registration = %q", cfg.Auth.Registration)
+	}
+	if cfg.Auth.AccessTokenTTL.Std() != 15*time.Minute {
+		t.Errorf("auth.access_token_ttl = %s", cfg.Auth.AccessTokenTTL.Std())
+	}
+	if cfg.Auth.RefreshTokenTTL.Std() != 30*24*time.Hour {
+		t.Errorf("auth.refresh_token_ttl = %s", cfg.Auth.RefreshTokenTTL.Std())
+	}
+	if cfg.Auth.ChallengeTTL.Std() != time.Minute {
+		t.Errorf("auth.challenge_ttl = %s", cfg.Auth.ChallengeTTL.Std())
+	}
 }
 
 func TestLoadFileAndEnvOverride(t *testing.T) {
@@ -76,11 +88,21 @@ db_busy_timeout = "2s"
 shutdown_timeout = "3s"
 log_level = "debug"
 log_format = "json"
+
+[auth]
+registration = "closed"
+access_token_ttl = "5m"
+refresh_token_ttl = "48h"
+challenge_ttl = "30s"
+rate_limit_per_minute = 10
+registration_limit_per_hour = 5
 `)
 	t.Setenv("HUGINN_PORT", "9100")
 	t.Setenv("HUGINN_NAME", "Env Nest")
 	t.Setenv("HUGINN_LOG_LEVEL", "warn")
 	t.Setenv("HUGINN_PUBLIC_URL", "https://nest.example.test/")
+	t.Setenv("HUGINN_AUTH_REGISTRATION", "open")
+	t.Setenv("HUGINN_AUTH_ACCESS_TOKEN_TTL", "10m")
 
 	cfg, err := Load(path)
 	if err != nil {
@@ -114,6 +136,18 @@ log_format = "json"
 	level, err := ParseLogLevel(cfg.LogLevel)
 	if err != nil || level != slog.LevelWarn {
 		t.Errorf("log level = %v, %v", level, err)
+	}
+	if cfg.Auth.Registration != RegistrationOpen {
+		t.Errorf("auth.registration = %q, want env override", cfg.Auth.Registration)
+	}
+	if cfg.Auth.AccessTokenTTL.Std() != 10*time.Minute {
+		t.Errorf("auth.access_token_ttl = %s, want env override", cfg.Auth.AccessTokenTTL.Std())
+	}
+	if cfg.Auth.RefreshTokenTTL.Std() != 48*time.Hour {
+		t.Errorf("auth.refresh_token_ttl = %s, want file value", cfg.Auth.RefreshTokenTTL.Std())
+	}
+	if cfg.Auth.RateLimitPerMinute != 10 || cfg.Auth.RegistrationLimitPerHour != 5 {
+		t.Errorf("auth rate limits = %d/%d, want file values", cfg.Auth.RateLimitPerMinute, cfg.Auth.RegistrationLimitPerHour)
 	}
 }
 
@@ -201,6 +235,26 @@ func TestValidate(t *testing.T) {
 			name:   "invalid log format",
 			mutate: func(c *Config) { c.LogFormat = "xml" },
 			want:   "log_format",
+		},
+		{
+			name:   "invalid registration mode",
+			mutate: func(c *Config) { c.Auth.Registration = "sometimes" },
+			want:   "auth.registration",
+		},
+		{
+			name:   "access token not shorter than refresh",
+			mutate: func(c *Config) { c.Auth.AccessTokenTTL = c.Auth.RefreshTokenTTL },
+			want:   "access_token_ttl",
+		},
+		{
+			name:   "challenge too long",
+			mutate: func(c *Config) { c.Auth.ChallengeTTL = Duration(time.Hour) },
+			want:   "challenge_ttl",
+		},
+		{
+			name:   "negative rate limit",
+			mutate: func(c *Config) { c.Auth.RateLimitPerMinute = -1 },
+			want:   "rate_limit_per_minute",
 		},
 		{
 			name:   "non-positive shutdown timeout",

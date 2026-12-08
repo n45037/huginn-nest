@@ -30,7 +30,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Add the `Huginn-Spec-Version` response header and reject client request IDs longer than 128 characters or containing non-URL-safe bytes.
   - Add tests for both meta documents, the error envelope, spec header, and request-ID validation.
 
-- [ ] **Task 2 — Auth schema, store, and configuration.**
+- [x] **Task 2 — Auth schema, store, and configuration.**
   - Migration `0002_auth.sql`: `users`, `auth_challenges`, `auth_token_families`, `refresh_tokens`, and `auth_audit`, with foreign keys and indexes.
   - Store methods for challenge creation/consumption, atomic user registration, user lookup by ID/public key, session creation, refresh rotation/reuse detection, logout revocation, principal lookup, and audit insertion. Parameterized SQL only.
   - Generate or load a dedicated Ed25519 auth signing key at `data/auth_ed25519.key` (0600) and persist the JWT issuer as the nest ID.

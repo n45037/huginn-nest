@@ -14,7 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package nestkey loads or creates the nest's Ed25519 identity key.
+// Package nestkey loads or creates Ed25519 keys stored as PKCS#8 files with
+// restrictive permissions.
 package nestkey
 
 import (
@@ -111,8 +112,13 @@ func (k *Keypair) PublicKey() ed25519.PublicKey {
 	return public
 }
 
-// PublicKeyBase64 returns the public key as unpadded base64url. The encoding is
-// provisional until the protocol repository defines it.
+// Sign signs message with the Ed25519 private key.
+func (k *Keypair) Sign(message []byte) []byte {
+	return ed25519.Sign(k.private, message)
+}
+
+// PublicKeyBase64 returns the public key as unpadded base64url, as required by
+// the protocol for nest identity keys.
 func (k *Keypair) PublicKeyBase64() string {
 	return base64.RawURLEncoding.EncodeToString(k.PublicKey())
 }

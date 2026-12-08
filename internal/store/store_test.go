@@ -171,7 +171,10 @@ func TestMigrate(t *testing.T) {
 		t.Fatalf("second run applied = %d, want 0", appliedAgain)
 	}
 
-	for _, table := range []string{"nest_meta", "nest_stats", "schema_migrations"} {
+	for _, table := range []string{
+		"nest_meta", "nest_stats", "schema_migrations",
+		"users", "auth_challenges", "auth_token_families", "refresh_tokens", "auth_audit",
+	} {
 		var name string
 		err := st.db.QueryRowContext(ctx,
 			"SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table,

@@ -19,3 +19,14 @@ idle_timeout = "60s"
 
 log_level = "info"
 log_format = "text"
+
+[auth]
+# "open" allows a new key to register; "closed" rejects registration until the
+# invite flow lands in N06.
+registration = "open"
+access_token_ttl = "15m"
+refresh_token_ttl = "720h"
+challenge_ttl = "60s"
+# Set either limit to 0 to disable that rate limit.
+rate_limit_per_minute = 30
+registration_limit_per_hour = 20

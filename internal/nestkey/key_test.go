@@ -54,6 +54,23 @@ func TestLoadOrCreate(t *testing.T) {
 	}
 }
 
+func TestSign(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auth_ed25519.key")
+	keypair, err := LoadOrCreate(path)
+	if err != nil {
+		t.Fatalf("LoadOrCreate: %v", err)
+	}
+
+	message := []byte("HUGINN-AUTH-V1\nnst_test\nchallenge")
+	signature := keypair.Sign(message)
+	if !ed25519.Verify(keypair.PublicKey(), message, signature) {
+		t.Fatal("signature does not verify")
+	}
+	if ed25519.Verify(keypair.PublicKey(), []byte("other"), signature) {
+		t.Fatal("signature verified for different bytes")
+	}
+}
+
 func TestLoadOrCreateRejectsPermissiveMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nest_ed25519.key")
 	if _, err := LoadOrCreate(path); err != nil {
