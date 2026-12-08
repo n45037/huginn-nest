@@ -131,7 +131,14 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		ResumeWindow:      5 * time.Minute,
 		MaxPayloadBytes:   1 << 20,
 		Auth:              service,
-		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		MemberLoader: func(ctx context.Context, userID string) (any, error) {
+			member, err := members.Get(ctx, userID)
+			if err != nil {
+				return nil, err
+			}
+			return MemberPayload(member), nil
+		},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)

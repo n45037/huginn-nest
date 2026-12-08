@@ -49,6 +49,7 @@ const (
 
 const (
 	eventPresenceUpdate = "presence.update"
+	eventMemberAdd      = "member.add"
 	statusOnline        = "online"
 	statusOffline       = "offline"
 )

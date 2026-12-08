@@ -186,7 +186,14 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		ResumeWindow:      cfg.Gateway.ResumeWindow.Std(),
 		MaxPayloadBytes:   cfg.Gateway.MaxPayloadBytes,
 		Auth:              authService,
-		Logger:            logger,
+		MemberLoader: func(ctx context.Context, userID string) (any, error) {
+			member, err := members.Get(ctx, userID)
+			if err != nil {
+				return nil, err
+			}
+			return nesthttp.MemberPayload(member), nil
+		},
+		Logger: logger,
 	})
 	if err != nil {
 		logger.Error("gateway initialization failed", "error", err)

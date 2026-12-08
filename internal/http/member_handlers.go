@@ -18,6 +18,7 @@ package http
 
 import (
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/requestid"
 
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/protocol"
@@ -64,6 +65,36 @@ func memberJSON(member store.Member) memberResponse {
 		response.TimeoutUntil = &value
 	}
 	return response
+}
+
+// MemberPayload returns the REST and gateway Member representation. Keeping one
+// helper prevents the two surfaces from drifting.
+func MemberPayload(member store.Member) any {
+	return memberJSON(member)
+}
+
+func (s *server) publishMemberEvent(c fiber.Ctx, event, userID string) {
+	if s.gateway == nil || s.members == nil {
+		return
+	}
+	member, err := s.members.Get(c.Context(), userID)
+	if err != nil {
+		s.logger.Warn("member event load failed",
+			"request_id", requestid.FromContext(c),
+			"event", event,
+			"user_id", userID,
+			"error", err,
+		)
+		return
+	}
+	if err := s.gateway.Publish(event, memberJSON(member)); err != nil {
+		s.logger.Warn("member event publish failed",
+			"request_id", requestid.FromContext(c),
+			"event", event,
+			"user_id", userID,
+			"error", err,
+		)
+	}
 }
 
 func (s *server) listMembers(c fiber.Ctx) error {
@@ -123,5 +154,6 @@ func (s *server) updateMember(c fiber.Ctx) error {
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
+	s.publishMemberEvent(c, "member.update", member.ID)
 	return c.JSON(memberJSON(member))
 }

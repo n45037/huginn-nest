@@ -59,8 +59,11 @@ type Config struct {
 	ResumeHistory           int
 	ConnectionRatePerMinute int
 	Auth                    Authenticator
-	Logger                  *slog.Logger
-	Now                     func() time.Time
+	// MemberLoader returns the REST Member representation sent as the joining
+	// member's own member.add after READY. Nil disables the self event.
+	MemberLoader func(ctx context.Context, userID string) (any, error)
+	Logger       *slog.Logger
+	Now          func() time.Time
 }
 
 // Event is one buffered dispatch event for a user stream.
@@ -321,7 +324,7 @@ func (h *Hub) remove(session *Session) {
 
 // attach authenticates a session into a user stream, sends READY (and replay),
 // and updates presence. It returns false when the session must close.
-func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken string) bool {
+func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken string, selfMember json.RawMessage) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
@@ -417,6 +420,13 @@ func (h *Hub) attach(session *Session, principal auth.Principal, resumeToken str
 	stream.sessions[session] = struct{}{}
 	stream.online = true
 
+	// The joining member receives their own member.add after READY. Resumed
+	// sessions already have the event in their replay stream, if it is still
+	// buffered.
+	if !resumed && len(selfMember) > 0 {
+		h.appendEventLocked(stream, eventMemberAdd, selfMember)
+	}
+
 	if !wasOnline {
 		if data, err := marshalPresence(userID, statusOnline); err == nil {
 			h.publishAllLocked(eventPresenceUpdate, data)
@@ -459,6 +469,25 @@ func (h *Hub) cleanupLocked(now time.Time) {
 			delete(h.resume, key)
 		}
 	}
+}
+
+func (h *Hub) loadSelfMember(userID string) json.RawMessage {
+	if h.cfg.MemberLoader == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	member, err := h.cfg.MemberLoader(ctx, userID)
+	if err != nil {
+		h.logger.Warn("self member load failed", "user_id", userID, "error", err)
+		return nil
+	}
+	raw, err := json.Marshal(member)
+	if err != nil {
+		h.logger.Warn("self member marshal failed", "user_id", userID, "error", err)
+		return nil
+	}
+	return raw
 }
 
 func (h *Hub) canReplayLocked(stream *userStream, lastAck uint64) bool {

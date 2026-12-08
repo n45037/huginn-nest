@@ -83,7 +83,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     owner allowed, null clears, empty/too-long nicknames, unknown/malformed IDs,
     and exact JSON shape.
 
-- [ ] **Task 4 — Gateway member events and self membership.**
+- [x] **Task 4 — Gateway member events and self membership.**
   - Publish `member.add` with the full REST `Member` after a committed
     registration; publish `member.update` after a committed nickname change.
   - A fresh (non-resumed) gateway session receives its own `member.add` after

@@ -139,7 +139,11 @@ func (h *Hub) Serve(conn *websocket.Conn) {
 		session.Close(code, reason)
 		return
 	}
-	if !h.attach(session, principal, identify.ResumeToken) {
+	var selfMember json.RawMessage
+	if identify.ResumeToken == "" {
+		selfMember = h.loadSelfMember(principal.User.ID)
+	}
+	if !h.attach(session, principal, identify.ResumeToken, selfMember) {
 		return
 	}
 	_ = conn.SetReadDeadline(time.Time{})

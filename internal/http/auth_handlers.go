@@ -147,6 +147,7 @@ func (s *server) authRegister(c fiber.Ctx) error {
 	if err != nil {
 		return s.writeAuthError(c, err)
 	}
+	s.publishMemberEvent(c, "member.add", pair.User.ID)
 	return c.Status(fiber.StatusCreated).JSON(tokenPair(pair))
 }
 

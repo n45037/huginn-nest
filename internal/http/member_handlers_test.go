@@ -17,6 +17,7 @@
 package http
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -128,6 +129,49 @@ func TestMemberHTTPNicknamePermissions(t *testing.T) {
 		if resp.StatusCode != fiber.StatusBadRequest {
 			t.Errorf("body %#v status = %d, want 400", body, resp.StatusCode)
 		}
+	}
+}
+
+func TestMemberEventsOverGateway(t *testing.T) {
+	env := newAuthTestEnv(t, true)
+	owner := env.register(t, "owner")
+	conn, _ := dialGateway(t, env, owner.AccessToken)
+
+	selfData := readGatewayEvent(t, conn, "member.add")
+	var self memberResponse
+	if err := json.Unmarshal(selfData, &self); err != nil {
+		t.Fatalf("decode self member.add: %v", err)
+	}
+	if self.User.ID != owner.User.ID || !self.IsOwner || self.Nickname != nil {
+		t.Fatalf("self member.add = %+v", self)
+	}
+	if self.Roles == nil || len(self.Roles) != 0 {
+		t.Fatalf("self roles = %#v, want []", self.Roles)
+	}
+
+	_, member := registerAs(t, env, "member")
+	joinedData := readGatewayEvent(t, conn, "member.add")
+	var joined memberResponse
+	if err := json.Unmarshal(joinedData, &joined); err != nil {
+		t.Fatalf("decode joined member.add: %v", err)
+	}
+	if joined.User.ID != member.User.ID || joined.IsOwner {
+		t.Fatalf("joined member.add = %+v", joined)
+	}
+
+	resp := requestJSON(t, env.app, "PATCH", "/api/v1/nest/members/"+owner.User.ID, map[string]any{
+		"nickname": "Ace",
+	}, owner.AccessToken)
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("nickname status = %d", resp.StatusCode)
+	}
+	updatedData := readGatewayEvent(t, conn, "member.update")
+	var updated memberResponse
+	if err := json.Unmarshal(updatedData, &updated); err != nil {
+		t.Fatalf("decode member.update: %v", err)
+	}
+	if updated.User.ID != owner.User.ID || updated.Nickname == nil || *updated.Nickname != "Ace" {
+		t.Fatalf("member.update = %+v", updated)
 	}
 }
 
