@@ -44,7 +44,9 @@ identity; losing `nest.db` loses the community.
 
 ## Backup and restore
 
-Online backup (server running, recommended):
+### Local binary or bind-mounted `./data`
+
+Online backup (server running, needs the `sqlite3` CLI):
 
 ```bash
 mkdir -p backups
@@ -56,21 +58,52 @@ A plain `cp` of `nest.db` while the server is running can miss WAL content. If
 you copy files manually, stop the server first:
 
 ```bash
-docker compose stop nest
 tar -C data -czf "backups/nest-$(date +%Y%m%d-%H%M%S).tar.gz" .
-docker compose start nest
 ```
 
 Restore into an empty data directory while the server is stopped:
 
 ```bash
+# Stop the nest with SIGTERM first.
+rm -rf data && mkdir -m 0700 data
+tar -C data -xzf backups/nest-YYYYmmdd-HHMMSS.tar.gz
+# Start the nest again.
+```
+
+### Compose named volume
+
+`compose.yaml` stores state in the `huginn-nest_nest-data` volume. Archive it
+while the nest is stopped:
+
+```bash
+mkdir -p backups
+docker compose stop nest
+docker run --rm \
+    -v huginn-nest_nest-data:/data:ro \
+    -v "$PWD/backups:/backup" \
+    alpine:3.22 \
+    tar -C /data -czf "/backup/nest-$(date +%Y%m%d-%H%M%S).tar.gz" .
+docker compose start nest
+```
+
+Restore into a fresh volume before the nest starts, preserving the image's
+`nest` user ownership (UID 100/GID 101 in the packaged image):
+
+```bash
 docker compose down
-# Replace the volume contents with the backup, preserving 0600 on the key.
+docker volume rm huginn-nest_nest-data
+docker volume create huginn-nest_nest-data
+docker run --rm \
+    -v huginn-nest_nest-data:/data \
+    -v "$PWD/backups:/backup:ro" \
+    alpine:3.22 \
+    sh -c 'tar -C /data -xzf /backup/nest-YYYYmmdd-HHMMSS.tar.gz \
+        && chown -R 100:101 /data && chmod 0700 /data'
 docker compose up -d
 ```
 
 Test restores regularly. Keep backups outside the repository and encrypt them
-at rest.
+at rest. Always back up `nest_ed25519.key` with the database.
 
 ## Upgrades and migrations
 
