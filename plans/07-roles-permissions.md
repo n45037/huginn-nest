@@ -43,7 +43,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Populate `Member.roles` from assignments in list/get.
   - Tests: default seed/protection, CRUD and ordering, assignment cascade, overwrite read/write, audit rows, member roles.
 
-- [ ] **Task 2 — Permission resolver and hierarchy.**
+- [x] **Task 2 — Permission resolver and hierarchy.**
   - Replace the `ForUser` stub with a resolver: owner, default role, additive assigned roles, `ADMINISTRATOR`, channel overwrites (role tier then member tier, deny wins), and `VIEW_CHANNEL`.
   - Cache the role list with explicit invalidation; read assignments per request so CLI changes apply immediately.
   - Add `Authority` (owner/administrator/highest position) and `ViewableChannels`.
