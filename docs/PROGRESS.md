@@ -7,7 +7,7 @@ Updated: 2026-12-08 by OpenCode (N07 roles and permissions)
 - **Last session:** 2026-12-08 — completed N07.
 - **Current chunk:** N07 — Roles, permissions, moderation. **Status: complete for the normative scope.** Kick/ban/timeout and `member.remove` are blocked by missing protocol endpoints. Do not start N08 until a new session is instructed.
 - **Next chunk:** N08 — Attachments and reactions. Its file `plans/08-attachments-reactions.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered role CRUD, hierarchy, CLI assignment, hidden-channel visibility, gateway role events, and live message audience filtering. CI has not run for the N07 commits yet.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered role CRUD, hierarchy, CLI assignment, hidden-channel visibility, gateway role events, and live message audience filtering. CI run `48175237634` passed on `main` for the N07 push.
 - **What works:**
   - All N01–N06 behavior remains.
   - Migration `0006_roles_permissions`: `roles`, `member_roles`, `channel_role_overwrites`, `channel_member_overwrites`, and `audit_log`.
@@ -105,7 +105,7 @@ Updated: 2026-12-08 by OpenCode (N07 roles and permissions)
 
 | Item | State |
 |---|---|
-| Git repository | initialized; N06 pushed; N07 commits local until this session is pushed |
+| Git repository | initialized; N07 is pushed to `origin/main` |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
 | SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages`, `0005_invites_members`, `0006_roles_permissions` |
@@ -124,7 +124,7 @@ Updated: 2026-12-08 by OpenCode (N07 roles and permissions)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N06 run `48162794236` passed on `main`; N07 pending |
+| CI | workflow present; N07 run `48175237634` passed on `main` |
 | Completed chunks | N01, N02, N03, N04, N05, N06, N07 (normative scope) |
 | Next chunk file | `plans/08-attachments-reactions.md` not materialized |
 
@@ -139,7 +139,7 @@ Updated: 2026-12-08 by OpenCode (N07 roles and permissions)
 - Added operator `nest member roles` and `nest member role add/remove` commands because the pinned contract has no assignment endpoint.
 - Added store/domain/permissions/HTTP/gateway tests and `docs/roles.md`; updated messages/gateway/auth/architecture/security/deployment/README/PLAN docs.
 - Kick/ban/timeout and `member.remove` remain blocked by missing protocol endpoints and are recorded gaps.
-- Commits: `5c34f90` role schema/store, `79904d8` resolver, `d76da38` role API, `5552558` enforcement/audiences, plus this docs/hand-off commit.
+- Commits: `5c34f90` role schema/store, `79904d8` resolver, `d76da38` role API, `5552558` enforcement/audiences, `812bbf6` docs/hand-off, plus this CI note. CI run `48175237634` passed.
 
 ### 2026-12-08 — N06 invites and members
 - Added migration `0005_invites_members` with hashed invite codes and member profile columns.

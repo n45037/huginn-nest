@@ -302,7 +302,7 @@ Create ADRs in `docs/adr/` for:
 - N05 text messaging is complete: message schema, nonce idempotency, slowmode, embeds, mentions, before/after/around pagination, edits/deletes, and message gateway events.
 - N06 invites and members is complete: hashed invite codes with expiry/uses/revocation, invite-only registration, the member list/get/nickname API, and `member.add`/`member.update` gateway events.
 - N07 roles and permissions is complete: the `@everyone` role, role CRUD, hierarchy, effective permission resolution, channel overwrites, channel visibility, gateway audience filtering, and operator role assignment. Kick/ban/timeout and `member.remove` are blocked by missing contract endpoints and are recorded gaps.
-- Git repository is initialized and `origin/main` is synced through N06; the N07 commits are local until the session is pushed.
+- Git repository is initialized and `origin/main` is synced through N07; CI run `48175237634` passed.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
 - `plans/01-foundation.md` through `plans/07-roles-permissions.md` are complete.
 - Start at N08 (attachments and reactions): materialize `plans/08-attachments-reactions.md` before coding.
