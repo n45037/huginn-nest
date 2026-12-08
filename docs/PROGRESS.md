@@ -1,111 +1,126 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-08 by OpenCode (N05 text messaging)
+Updated: 2026-12-08 by OpenCode (N06 invites and members)
 
 ## Hand-off
 
-- **Last session:** 2026-12-08 — completed N05 end to end.
-- **Current chunk:** N05 — Text messaging. **Status: complete.** Do not start N06 until a new session is instructed.
-- **Next chunk:** N06 — Invites and members. Its file `plans/06-invites-members.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test registered a user, created a room/channel, sent/listed/edited/deleted a message, and returned the expected empty attachment/reaction arrays.
+- **Last session:** 2026-12-08 — completed N06 end to end.
+- **Current chunk:** N06 — Invites and members. **Status: complete.** Do not start N07 until a new session is instructed.
+- **Next chunk:** N07 — Roles, permissions, moderation. Its file `plans/07-roles-permissions.md` is not materialized yet; materialize it from the master plan before coding.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered invite creation, invite-only registration, member list/get/nickname, and member gateway events. CI has not run for these local commits yet.
 - **What works:**
-  - All N01–N04 behavior remains: pinned `1.0.0-rc.1` snapshot, meta/auth/rooms/channels, gateway lifecycle/resume/presence.
-  - Migration `0004_messages`: `messages` and `message_mentions`, unique `(author_id, nonce)`, channel/author foreign keys, soft `reply_to`, embeds JSON, millisecond timestamps, and channel ordering index.
-  - `internal/store`: create/get/update/delete messages, nonce lookup, last-author send time, paged `newest`/`before`/`after`/`around`, author hydration, and batched mention hydration.
-  - `internal/domain`: message validation, embed validation, nonce replay/conflict, slowmode, reply soft references, mention parsing, and author-or-manage edit/delete checks.
-  - REST endpoints:
-    - `GET/POST /api/v1/channels/{channel_id}/messages`
-    - `GET/PATCH/DELETE /api/v1/channels/{channel_id}/messages/{message_id}`
-  - Message JSON matches the pinned schema: `msg_` ULID, full author summary, `embeds`, empty `attachments`/`reactions`, mention summaries, `reply_to`, `mention_everyone`, exact millisecond timestamps, and null `edited_at`.
-  - Nonce idempotency: same content returns the original with `200`; a conflicting reuse returns `409 nonce_conflict` with `details.message_id`.
-  - Slowmode returns `429 rate_limited` with `Retry-After` and `details.retry_after`.
-  - A process-local message send limit of 120 per member per minute returns the same `429` shape.
-  - Embeds: up to 10, HTTPS-only URLs, type/length checks, gif required fields, no fetching/proxying.
-  - Mentions: `@username` resolves to embedded `UserSummary` snapshots; unknown names stay plain text; `@everyone` is honored only with `MENTION_EVERYONE` (owner under the stub).
-  - Pagination: opaque channel-bound cursors, at most one selector, `limit` 1–100, oldest-to-newest items, `prev` older/`next` newer, invalid/cross-channel/evicted cursors produce `400 invalid_cursor`.
-  - Edits set `edited_at` even for no-ops; attachments are immutable; empty content is allowed only when embeds remain.
-  - Delete is idempotent for a visible channel; author or `MANAGE_MESSAGES` only.
-  - Gateway dispatches: `message.create`, `message.update` with the exact REST `Message`, and `message.delete` with `{channel_id,message_id}`. Idempotent replays and absent deletes publish nothing.
-  - Permission stub baseline updated to `VIEW_CHANNEL | SEND_MESSAGES` for non-owner members.
-  - Tests: store CRUD/pagination/cascades, domain validation/idempotency/mentions/embeds, HTTP CRUD/permissions/pagination/slowmode, gateway event payload integration, and auth/gateway regressions.
-  - Docs: new `docs/messages.md`; updated architecture, gateway, security, README, PLAN, and this hand-off.
+  - All N01–N05 behavior remains: pinned `1.0.0-rc.1` snapshot, meta/auth/rooms/channels/messages, gateway lifecycle/resume/presence, and message dispatches.
+  - Migration `0005_invites_members`: `invites` (`id`, `code_hash`, nullable `created_by`, `created_at`, nullable `expires_at`, `max_uses`, `uses`, nullable `revoked_at`) plus `users.nickname` and `users.timeout_until`.
+  - `internal/invite`: 24 random bytes → 32-character unpadded base64url; SHA-256 hash; whitespace normalization.
+  - Operator commands:
+    - `nest invite create [--expires 168h] [--max-uses 1]` prints the code once.
+    - `nest invite list [--limit 50]` prints metadata, uses, and active/expired/exhausted/revoked status.
+    - `nest invite revoke <invite_id>` is idempotent.
+  - Registration modes: `open`, `invite`, `closed` via `[auth] registration` / `HUGINN_AUTH_REGISTRATION`.
+    - `invite` requires a code; missing/blank → `403 registration_closed` with `details.invite_required=true`; unknown/expired/exhausted/revoked → `403 invalid_invite`.
+    - The invite is consumed in the same transaction as the challenge and account insert; any failure rolls back both.
+    - `open` ignores a supplied code; `closed` rejects every registration.
+  - Members:
+    - `GET /api/v1/nest/members` with `limit` 1–100 and opaque scoped cursors ordered by `(created_at, id)`.
+    - `GET /api/v1/nest/members/{user_id}`.
+    - `PATCH /api/v1/nest/members/{user_id}` with `{"nickname": string|null}`. Self or `MANAGE_ROLES`; trimmed 1–64 characters; null clears; omitted field is `400`.
+    - Member JSON matches the pinned schema: `user` is a `UserSummary`, `joined_at` is the account `created_at`, `roles` is `[]`, `timeout_until` is null, `is_owner` is the single-owner flag.
+  - Gateway:
+    - `member.add` with the full REST `Member` after a committed registration.
+    - `member.update` with the full REST `Member` after a committed nickname change.
+    - A fresh non-resumed `READY` is followed by the user's own `member.add`, as required by `spec/docs/events.md`.
+  - Tests: invite generation/hash, store create/list/revoke/consume/rollback, invite-mode auth and HTTP, member store/domain/HTTP, member gateway payloads, and the self-member-add/resume behavior.
+  - Docs: new `docs/members.md`; updated auth, architecture, gateway, security, deployment, README, PLAN, `.env.example`, `nest.example.toml`, and this hand-off.
 - **What is stubbed/broken:**
-  - Read states and unread counts are **not implemented**: the pinned protocol has no REST or gateway surface for them. No endpoint or field was invented. They remain a contract gap.
-  - Typing is not emitted: `typing.start` has a dispatch schema but no client opcode or REST trigger in v1.
-  - Attachments and reactions are N08. Responses use empty arrays; non-empty `attachment_ids` return `400 invalid_request`. Message delete cascades only mentions today.
-  - Role mentions and role mentionability are N07. No role mention payload exists yet.
-  - Message events are published nest-wide because the permission stub grants every member `VIEW_CHANNEL`. N07 must add channel audience filtering at enqueue and replay.
-  - No FTS/search surface exists in the pinned contract.
-  - Nonce rows are retained forever, exceeding the protocol’s 24-hour minimum. A future cleanup can prune them after the idempotency window.
-  - Message send limiting is process-local and hardcoded at 120/min; no config or shared store.
-  - Pagination cursors do not expire. An evicted cursor returns `invalid_cursor`.
-  - `around` uses a half-before/half-after heuristic and may shift the split when one side is short.
-  - Channel/room deletion does not emit per-message delete events (protocol says the channel/room event covers it), but those channel/room events are not emitted yet either.
+  - The pinned protocol has **no invite management HTTP endpoints**. N06 deliberately does not invent them; `nest invite` is the operator surface. If the protocol adds them, reuse the same store.
+  - No leave, kick, ban, or self-remove endpoint exists in N06. `member.remove` has a schema but is never emitted. N07 moderation owns the first trigger.
+  - `Member.roles` is always `[]`. Role CRUD, role assignment, and timeout updates are N07.
+  - `PATCH /api/v1/users/@me` (profile/display-name/avatar updates) is still not implemented.
+  - Member events are nest-scoped (correct per the contract), but message events remain nest-wide under the permission stub.
+  - Invite create/list/revoke do not write audit rows; `invites.created_by` is therefore always null today.
+  - `nest invite list` is a single capped page (1–100), not cursor paginated.
+  - Invite codes cannot be recovered after creation; only hashes are stored.
+  - A fresh invite-only nest has no first-user exemption; the operator must create an invite first.
+  - Every fresh gateway session emits its own `member.add`; clients must tolerate the duplicate on multi-device connects.
   - Gateway sequences/resume remain in-memory; a restart rejects resume and resets streams.
-  - CI run `48158312530` passed on `main` for the N05 push (`make check` on Ubuntu with Go 1.27.x).
-- **Next task:** materialize `plans/06-invites-members.md`, then start N06 task 1. N06 owns invite codes, expiry/uses, join/leave flows, member list, basic owner/member roles, and the invite gate deferred from N02.
+- **Next task:** materialize `plans/07-roles-permissions.md`, then start N07 task 1. N07 owns the real permission resolver, roles, member role assignment, channel overwrites, kick/ban/timeout, audit log, and `member.remove`.
 - **Traps:**
-  - SQLite message pagination compares protocol timestamp **strings**, not `time.Time`. Always bind `protocol.FormatTimestamp(cursor.CreatedAt)`; binding a Go time gives lexicographic mismatches.
-  - `Store.ListMessages` passes `limit+1` and callers trim; `HasOlder`/`HasNewer` must reflect the extra row. Do not move trimming into `queryMessages` without adjusting both flags.
-  - `CreateMessage` uses `ON CONFLICT(author_id, nonce) DO NOTHING`; zero rows affected means `ErrNonceExists`. The domain then re-fetches and compares content.
-  - Nonce replay equality includes channel, content, raw normalized embeds, and `reply_to`. A replay in another channel is a conflict.
-  - Slowmode is checked after nonce replay and before mention parsing; a replay never consumes slowmode.
-  - Whitespace-only content is valid only when at least one embed exists.
-  - Message embeds are raw JSON arrays. Always normalize nil to `[]`; never emit null.
-  - `messageUpdateRequest` uses `optionalEmbeds` to distinguish absent, `[]`, and invalid `null`. A plain slice cannot tell absent from empty.
-  - `messageJSON` is the single REST/gateway representation. Do not create a second event shape.
-  - Gateway publish happens after commit. Do not publish for an idempotent nonce replay or a delete that removed nothing.
-  - `writeDomainError` sets `Retry-After` from `Error.RetryAfter`; slowmode relies on it.
-  - Message send rate limiting is in `internal/http/ratelimit.go`, keyed by user ID, and runs before body validation. Invalid requests still count.
-  - Mention parsing uses `@username` with a preceding non-username boundary; `@everyone` is reserved even if a user named `everyone` exists.
-  - The non-owner baseline now includes `SEND_MESSAGES`; older N03 docs describe the earlier `VIEW_CHANNEL`-only stub.
-  - The gateway test helper `dialGateway` returns both the connection and parsed READY; callers must not read READY again.
-  - Deletes are idempotent for a visible channel. A message ID that belongs to another channel looks absent; malformed IDs are `400`.
-  - Store message timestamps and cursor comparisons are UTC millisecond strings; keep `protocol` helpers.
-  - `UsersByIDs`/mention `IN` SQL builds placeholders from slice length and carries a `gosec` suppression. Values stay parameterized.
-  - The message limiter and pagination cursors are per-process; restart clears counters and cursors still work while messages exist.
+  - Migration `0005_invites_members` adds `users.nickname` and `users.timeout_until`; member store queries depend on both.
+  - `store.RegisterUser` consumes the invite before public-key/username checks. This avoids leaking username existence to invalid-invite callers. The transaction rolls back the invite and challenge on every later failure.
+  - `invite.Hash` normalizes surrounding whitespace. Always hash through the package; do not hash raw request strings separately.
+  - Auth config uses two booleans: `RegistrationOpen` and `InviteRequired`. Both true is rejected in `auth.New`. `main` maps `open`/`invite`/`closed`; any other mode is rejected by config validation.
+  - Registering in `open` mode ignores `invite_code`; do not consume an invite there.
+  - Registration rate limits run before the invite presence check, so missing-code attempts are counted. Do not move the invite check back ahead of `allow`/`allowKey`.
+  - `memberJSON` is the single REST/gateway representation. `http.MemberPayload` exposes it to `main` for the gateway `MemberLoader`; do not create a second shape.
+  - Any construction of `gateway.New` that needs self membership must set `MemberLoader`. The real `main` and the HTTP test env do; other gateway unit tests can leave it nil.
+  - The self `member.add` is emitted in `Hub.attach` only when `!resumed`. It is appended to the user's buffered stream, so it also reaches other sessions of that user.
+  - `dialGateway` reads only `READY`. The next dispatch on a fresh session is normally the self `member.add`, then presence; tests must use `readGatewayEvent` or account for the order.
+  - `member.update` is published only after a committed nickname update. A failed patch emits nothing.
+  - Member list cursors use scope `members`; a cursor from rooms/channels is rejected.
+  - `roles` must serialize as `[]`, never null. Keep the nil guard in `memberJSON` and the store projection.
+  - Nickname length is measured in runes after trimming; the SQLite CHECK is a second line of defense.
+  - `nest invite create` prints the code to stdout and a warning to stderr. Never add the code to logs, audit details, or error messages.
+  - `nest invite` commands load config, open the database, and run migrations. They need the same data-directory permissions as `serve`.
+  - `cmd/nest` command dispatch is now `serve` (default), `invite`, `version`, `help`. There are no global flags.
+  - Do not bake the invite code into a URL in server code; the client owns invite links and the protocol does not define one on the nest.
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`
   - `make dev`, `make build`, `make test`, `make lint`
+  - `./bin/nest invite create --expires 168h --max-uses 1`
+  - `./bin/nest invite list`
+  - `./bin/nest invite revoke <invite_id>`
   - `curl -fsS localhost:8080/healthz`, `/readyz`, `/api/v1/nest`, `/.well-known/huginn`
-  - Message endpoints require a bearer token; use the auth flow or HTTP tests.
+  - Member endpoints require a bearer token; use the auth flow or HTTP tests.
   - `docker build -t huginn-nest:dev .`
   - `HUGINN_PUBLISH_PORT=8080 docker compose up -d --build`
-  - `git log --oneline` to inspect N01–N05 commits.
+  - `git log --oneline` to inspect N01–N06 commits.
 - **Open questions / protocol gaps:**
-  - Read-state/unread contract is missing. Decide the protocol surface before implementing UI unread badges.
-  - Typing trigger is missing. A REST or gateway client input must be defined in `huginn-protocol` before the server emits `typing.start`.
-  - Should message events be channel-filtered before N07, or wait for the real permission resolver?
-  - How should invite/member chunks handle the first-owner transfer and member removal?
-  - Should nonce rows be pruned after 24h? Need a cleanup worker or retention policy.
-  - Should the 120/min message limit be configurable? The protocol only defines slowmode.
-  - Cursor expiry and `around` split policy are implementation-defined today.
-  - FTS/search is not in the pinned REST surface.
-  - Remaining earlier gaps: invites N06, roles/permissions N07, attachments/reactions N08, retention N09, voice N10, video N11, Lua N12, gateway sequence persistence, trusted proxy config, audit retention.
+  - Invite management has no REST surface. Decide whether a future protocol minor adds owner-only invite endpoints or keeps invites operator-only.
+  - Should invite create/revoke be audited? Today only registration is audited.
+  - Should the first account bypass the invite gate on a fresh invite-only nest? Current policy says no.
+  - `member.remove` needs a trigger and audience definition from N07 moderation.
+  - Role assignment is read-only in the pinned Member schema; N07 must define how `roles` is populated and rendered.
+  - Read-state/unread and typing triggers remain missing from the protocol.
+  - Message events still need channel audience filtering in N07.
+  - Should the 120/min message limit be configurable?
+  - Gateway sequence/resume persistence, trusted proxy config, and audit retention remain open.
+  - Remaining earlier gaps: roles/permissions N07, attachments/reactions N08, retention N09, voice N10, video N11, Lua N12.
 
 ## Current state
 
 | Item | State |
 |---|---|
-| Git repository | initialized; `origin/main` synced through N05 |
+| Git repository | initialized; N06 commits are local on top of `origin/main` through N05 |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
-| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages` |
+| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages`, `0005_invites_members` |
 | Protocol snapshot | `1.0.0-rc.1`, manifest verified |
 | Meta endpoints | normative well-known, nest info, health, readiness |
-| Auth | challenge/register/verify/refresh/logout, bearer, rate limits, audit |
-| Owner + permissions | first user owner; stub now `VIEW_CHANNEL | SEND_MESSAGES` for members |
+| Auth | challenge/register/verify/refresh/logout, bearer, rate limits, audit, open/invite/closed registration |
+| Owner + permissions | first user owner; stub `VIEW_CHANNEL \| SEND_MESSAGES` for members |
 | Rooms and channels | CRUD, ordering, cursor pagination, default bootstrap |
-| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence |
-| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, before/after/around, gateway events |
+| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence, message/member dispatches |
+| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, before/after/around |
+| Invites | hashed codes, expiry, uses, revocation, CLI operator commands, invite-only registration |
+| Members | list/get/nickname update, join-time ordering, gateway add/update |
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N05 run passed on `main` |
-| Completed chunks | N01, N02, N03, N04, N05 |
-| Next chunk file | `plans/06-invites-members.md` not materialized |
+| CI | workflow present; N06 commits not yet pushed |
+| Completed chunks | N01, N02, N03, N04, N05, N06 |
+| Next chunk file | `plans/07-roles-permissions.md` not materialized |
 
 ## Session log
+
+### 2026-12-08 — N06 invites and members
+- Added migration `0005_invites_members` with hashed invite codes and member profile columns.
+- Added `internal/invite` code generation/hashing and store create/list/revoke/atomic redemption.
+- Added `nest invite create/list/revoke` operator commands; left HTTP invite CRUD out because the pinned contract has none.
+- Added `auth.registration = "invite"` with `registration_closed`/`invalid_invite` semantics and transactional redemption.
+- Added the member store projection, domain service, list/get/nickname REST routes, and permissions.
+- Added `member.add`/`member.update` gateway dispatches and the self `member.add` after a fresh READY.
+- Added store/domain/HTTP/auth/gateway tests, `docs/members.md`, and updated auth/architecture/gateway/security/deployment/README/PLAN docs.
+- Commits: `372ccc1` invites, `daa9d37` invite gate, `a95fae2` members, `0179437` gateway member events, `837a15a` invite rate limit, plus this docs/hand-off commit.
 
 ### 2026-12-08 — N05 text messaging
 - Added migration `0004_messages` and message/mention store operations with channel-ordered pagination.

@@ -1,6 +1,6 @@
 # N06 — Invites and members
 
-Status: in progress
+Status: complete
 Goal: add invite codes with expiry/use limits, the invite-only registration gate,
 the member REST surface (list/get/nickname update), and `member.add` /
 `member.update` gateway dispatches.
@@ -94,7 +94,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     self member.add after READY, no self event on resume, and closed hub never
     fails a committed REST mutation.
 
-- [ ] **Task 5 — Docs, verification, and hand-off.**
+- [x] **Task 5 — Docs, verification, and hand-off.**
   - Add `docs/members.md`; update `docs/auth.md`, architecture, gateway,
     security, deployment, README, PLAN, `.env.example`, and `nest.example.toml`.
   - Run `make check`, `go test -race ./...`, `make spec-check`, `git diff
@@ -133,7 +133,12 @@ docker build -t huginn-nest:dev .
 
 Results on 2026-12-08:
 
-- Pending.
+- `make check`: green (vet, golangci-lint 0 issues, tests, build).
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- `git diff --check`: clean.
+- Docker image built; container `/readyz` returned `ready` and Docker health became `healthy`.
+- Real-binary smoke test: `nest invite create` → invite-only server → registration with the code → `registration_closed` without a code → `invalid_invite` on reuse → member list/get/nickname → gateway `READY` with the self `member.add` → `presence.update` → `nest invite list` showed `exhausted` → `nest invite revoke` → `revoked`.
 
 ## Stop rule
 

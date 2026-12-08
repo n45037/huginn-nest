@@ -5,12 +5,13 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N05 text messaging complete. The binary serves health, readiness,
-nest info, the well-known document, the v1 auth flow, room/channel CRUD, channel
-messages, and the WebSocket gateway at `/gateway/v1` with heartbeats, resume,
-presence, and message dispatches. SQLite, the nest identity and auth signing
-keys, default community bootstrap, Docker packaging, and CI work. The vendored
-protocol snapshot is pinned at `1.0.0-rc.1`. Invites and members land in N06.
+**Status:** N06 invites and members complete. The binary serves health,
+readiness, nest info, the well-known document, the v1 auth flow, invite-only
+registration, room/channel CRUD, member list/lookup/nickname, channel messages,
+and the WebSocket gateway at `/gateway/v1` with heartbeats, resume, presence,
+and message/member dispatches. SQLite, the nest identity and auth signing keys,
+default community bootstrap, Docker packaging, and CI work. The vendored
+protocol snapshot is pinned at `1.0.0-rc.1`. Roles and moderation land in N07.
 
 ## Quick start
 
@@ -30,6 +31,12 @@ From source:
 go run ./cmd/nest serve
 ```
 
+For an invite-only nest, create the first invite before registering:
+
+```bash
+go run ./cmd/nest invite create --expires 168h --max-uses 1
+```
+
 The binary creates `./data` with mode 0700, the SQLite database with WAL and
 incremental auto-vacuum, and `nest_ed25519.key` with mode 0600. Embedded
 migrations run automatically at startup.
@@ -38,7 +45,7 @@ Configuration can also come from TOML: copy `nest.example.toml` to `nest.toml`
 and set `HUGINN_CONFIG=nest.toml`. `HUGINN_*` environment variables override
 TOML values.
 
-## API (N02)
+## API (v1)
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -60,9 +67,17 @@ TOML values.
 | WS | `/gateway/v1` | v1 gateway: HELLO, IDENTIFY, READY, HEARTBEAT, DISPATCH |
 | GET/POST | `/api/v1/channels/{channel_id}/messages` | List or create channel messages |
 | GET/PATCH/DELETE | `/api/v1/channels/{channel_id}/messages/{message_id}` | Read, edit, or delete a message |
+| GET | `/api/v1/nest/members` | List members ordered by join time |
+| GET/PATCH | `/api/v1/nest/members/{user_id}` | Read a member or update a nickname |
 
-Later chunks add rooms, channels, gateway, messages, moderation, attachments,
-retention, voice, and video from the pinned protocol spec.
+Invite management is not in the pinned `1.0.0-rc.1` contract. Use the local
+operator commands instead of inventing endpoints:
+
+```bash
+nest invite create [--expires 168h] [--max-uses 1]
+nest invite list [--limit 50]
+nest invite revoke <invite_id>
+```
 
 ## Commands
 
@@ -85,12 +100,13 @@ make tools      # install golangci-lint
 ## Repository layout
 
 ```text
-cmd/nest/           CLI: serve, version
+cmd/nest/           CLI: serve, invite, version
 internal/config/    TOML + HUGINN_* config
 internal/http/      Fiber routes, middleware, handlers
-internal/auth/      Ed25519 challenge, registration, tokens, bearer auth
-internal/domain/    Fiber-free rooms, channels, and messages
-internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence
+internal/auth/      Ed25519 challenge, registration, invite gate, tokens, bearer auth
+internal/domain/    Fiber-free rooms, channels, messages, and members
+internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence, member events
+internal/invite/    Invite code generation and hashing
 internal/permissions/ v1 permission bits and the owner/member stub
 internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
@@ -100,7 +116,7 @@ internal/logging/   slog setup
 internal/version/   Spec, API, gateway, and build versions
 migrations/         embedded forward-only SQL
 spec/               vendored huginn-protocol snapshot
-docs/               plan, progress, architecture, security, auth, deployment, ADRs
+docs/               plan, progress, architecture, security, auth, members, deployment, ADRs
 plans/              one chunk per session
 ```
 
@@ -120,8 +136,9 @@ this repo must not invent wire fields, opcodes, or events.
 - Terminate TLS at a reverse proxy in production.
 
 See `docs/auth.md` for the identity flow, `docs/gateway.md` for the WebSocket
-lifecycle, `docs/messages.md` for messaging, `docs/security.md` for the full
-model, and `docs/deployment.md` for backups, upgrades, and TLS.
+lifecycle, `docs/messages.md` for messaging, `docs/members.md` for invites and
+members, `docs/security.md` for the full model, and `docs/deployment.md` for
+backups, upgrades, and TLS.
 
 ## License
 

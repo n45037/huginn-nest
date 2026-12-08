@@ -1,6 +1,7 @@
 # Gateway — Huginn Nest
 
-Status: N04 implementation, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N04 lifecycle plus N05 message and N06 member dispatches, pinned to
+`huginn-protocol` `1.0.0-rc.1`.
 Normative sources: `spec/docs/gateway.md`, `spec/docs/events.md`,
 `spec/docs/errors.md`, `spec/asyncapi/gateway.v1.yaml`, and the JSON Schemas in
 `spec/schemas/gateway/`.
@@ -92,7 +93,8 @@ Values are fixed for the connection. Clients must read them on every connect.
 
 - `session_id` is opaque, diagnostic only, and not a credential.
 - `last_seq` is the highest sequence applied to this user when `READY` was
-  produced. Presence events may follow immediately with higher sequences.
+  produced. Presence events, and on a fresh session the user's own `member.add`,
+  may follow immediately with higher sequences.
 - `resume_token` is fresh on every connection and single-use.
 - Access-token expiry does not close a live session. Revocation and bans do.
 
@@ -170,9 +172,36 @@ The first event source in N04 is `presence.update`:
   `VIEW_CHANNEL`. N07 must add audience filtering.
 
 N05 adds `message.create`, `message.update`, and `message.delete` dispatches
-from the message REST handlers. Room, channel, reaction, typing, member, role,
-and voice dispatches are not emitted yet. The hub exposes `Publish` and
-`PublishToUser` for the chunks that add them.
+from the message REST handlers. N06 adds `member.add` and `member.update`; see
+below. Room, channel, reaction, typing, role, and voice dispatches are not
+emitted yet. The hub exposes `Publish` and `PublishToUser` for the chunks that
+add them.
+
+## Member events
+
+`member.add` and `member.update` are nest-scoped and carry the same `Member`
+object as `GET /api/v1/nest/members/{user_id}`:
+
+```json
+{
+  "op": "DISPATCH",
+  "seq": 7,
+  "d": { "event": "member.add", "data": { "...Member..." } }
+}
+```
+
+- `member.add` is published after a committed registration. A user who has never
+  opened a gateway connection has no buffered stream; instead, a non-resumed
+  `READY` is followed by their own `member.add`.
+- `member.update` is published after a committed nickname change with the full
+  replacement object. Role, timeout, and profile changes in N07 use the same
+  event.
+- Resumed sessions do not receive a fresh self `member.add`; the original may
+  still appear in replay if it is still buffered.
+- `member.remove` is defined by the protocol but has no trigger until N07 adds
+  kick/ban/leave. It is not emitted today.
+- Member events carry display names and avatars, never public keys or private
+  state.
 
 ## Close codes
 

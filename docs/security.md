@@ -38,8 +38,14 @@ protecting a fully compromised host.
   keys are never accepted as the nest key. The identity key and the auth signing
   key are separate files with mode 0600.
 - Auth audit rows record event, outcome, user ID, request ID, and a detail token;
-  they never contain credentials, signatures, challenges, or source addresses.
-- See `docs/auth.md` for the complete flow, configuration, and recovery notes.
+  they never contain credentials, signatures, challenges, invite codes, or
+  source addresses.
+- Invite codes are 24 random bytes encoded as base64url. Only the SHA-256 hash is
+  stored; the raw code is printed once by `nest invite create` and is never
+  logged or written to an audit row. Invite redemption is rate-limited by the
+  registration limits.
+- See `docs/auth.md` for the complete flow, configuration, and recovery notes,
+  and `docs/members.md` for the invite and member model.
 
 ## Authorization
 
@@ -51,6 +57,8 @@ protecting a fully compromised host.
 - The current stub gives the first user (owner) every v1 bit; other
   authenticated members get `VIEW_CHANNEL` + `SEND_MESSAGES`. N07 replaces this
   with the default `@everyone` role, role bitfields, and channel overwrites.
+- A member may rename only themselves. Renaming another member requires
+  `MANAGE_ROLES`; the owner holds it under the stub.
 - Moderation actions write an audit log.
 
 ## Database and files
@@ -86,10 +94,12 @@ protecting a fully compromised host.
   with `4003`.
 - Resume tokens are random, single-use, hashed in memory, and expire. They are
   bearer credentials for replaying private events and are never logged.
-- Authorize every dispatch at enqueue and replay time. N04 presence is
-  nest-scoped; N05 message events are published to all members under the
-  temporary permission stub. N07 must filter channel-scoped events by
+- Authorize every dispatch at enqueue and replay time. N04 presence and N06
+  member events are nest-scoped; N05 message events are published to all members
+  under the temporary permission stub. N07 must filter channel-scoped events by
   `VIEW_CHANNEL` and re-check replay audiences.
+- Member events contain public profile fields only; never public keys, tokens, or
+  moderation internals.
 - Close slow clients instead of queueing unbounded output.
 - Shutdown closes sessions with `4011` before SQLite closes.
 - See `docs/gateway.md`.

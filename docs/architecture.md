@@ -16,7 +16,8 @@ reverse proxy (TLS)
    v
 nest binary (Fiber)
   |-- middleware: request ID/spec version, request log, recover, auth rate limits
-  |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05)
+  |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05),
+  |   members/invites (N06)
   |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
   |-- permissions resolver: one place, applied at HTTP and gateway (N07)
@@ -36,12 +37,13 @@ data/attachments/ (later)
 
 | Path | Responsibility |
 |---|---|
-| `cmd/nest` | CLI: `serve`, `version`; process lifecycle and dependency wiring |
+| `cmd/nest` | CLI: `serve`, `invite`, `version`; process lifecycle and dependency wiring |
 | `internal/config` | TOML + `HUGINN_*` environment configuration, validation |
 | `internal/http` | Fiber app, routes, middleware, handlers |
-| `internal/auth` | Ed25519 challenge, registration, tokens, REST bearer auth, rate limits |
-| `internal/domain` | Fiber-free rooms, channels, and message validation/use cases |
-| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence |
+| `internal/auth` | Ed25519 challenge, registration, invite gate, tokens, REST bearer auth, rate limits |
+| `internal/domain` | Fiber-free rooms, channels, messages, and member use cases |
+| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence, member events |
+| `internal/invite` | Invite code generation and SHA-256 hashing |
 | `internal/permissions` | v1 permission bits and the N03 owner/member stub resolver |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -53,8 +55,8 @@ data/attachments/ (later)
 | `spec` | Pinned `huginn-protocol` snapshot |
 
 Later chunks fill in `internal/retention`, `internal/attachments`,
-`internal/media`, and `internal/lua` as described in `docs/PLAN.md`. `internal/domain` and `internal/permissions` grow with messages,
-members, roles, and moderation.
+`internal/media`, and `internal/lua` as described in `docs/PLAN.md`.
+`internal/domain` and `internal/permissions` grow with roles and moderation.
 
 ## Boundaries
 
@@ -66,10 +68,10 @@ members, roles, and moderation.
   gateway boundaries. The current stub gives the owner every bit and other members
   `VIEW_CHANNEL` + `SEND_MESSAGES`; N07 replaces it with roles and overwrites. UI gating is
   never trusted.
-- Room/channel handlers are Fiber-free in `internal/domain`; the HTTP layer only
-  binds, authorizes, and renders protocol JSON.
+- Room/channel/member handlers are Fiber-free in `internal/domain`; the HTTP layer
+  only binds, authorizes, and renders protocol JSON.
 - The gateway hub owns session state, per-user sequences, and resume buffers;
-  REST handlers will publish events through it in later chunks.
+  REST handlers publish committed mutations through it.
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown.
 - The SFU stays behind an interface so it can be split into another process
@@ -120,9 +122,15 @@ N05 adds:
   author-scoped nonce, mention flag, timestamps, unique `(author_id, nonce)`.
 - `message_mentions`: message/user pairs with cascade on message delete.
 
-Later migrations add attachments, reactions, invites, bans, roles, member roles,
-read states, the general audit log, settings, and the pending attachment
-deletion queue.
+N06 adds:
+
+- `invites`: ULID ID, SHA-256 code hash, nullable creator, timestamps, optional
+  expiry, `max_uses` (`0` = unlimited), `uses`, and nullable revocation.
+- `users.nickname` and `users.timeout_until` for the per-nest `Member` view.
+
+Later migrations add attachments, reactions, bans, roles, member roles, read
+states, the general audit log, settings, and the pending attachment deletion
+queue.
 
 ## Storage and lifecycle
 
@@ -134,9 +142,9 @@ deletion queue.
 - Migrations are embedded and applied at startup before the listener accepts
   traffic. They are forward-only; rollback is restoring a backup.
 - `serve` starts the store, migrations, nest identity, keys, auth service,
-  community defaults, gateway hub, and HTTP listener. Shutdown order is: stop
-  accepting requests, close gateway sessions with `4011`, stop workers when they
-  exist, then close the database.
+  community defaults, member service, gateway hub, and HTTP listener. Shutdown
+  order is: stop accepting requests, close gateway sessions with `4011`, stop
+  workers when they exist, then close the database.
 - `/healthz` is liveness; `/readyz` pings SQLite and returns 503 on failure.
 
 ## Versioning and compatibility

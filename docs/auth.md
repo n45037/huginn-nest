@@ -1,6 +1,6 @@
 # Identity and auth — Huginn Nest
 
-Status: N02 implementation, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N02 identity plus N06 invite redemption, pinned to `huginn-protocol` `1.0.0-rc.1`.
 Normative sources: `spec/docs/conventions.md` section 7,
 `spec/docs/errors.md`, and the auth operations in `spec/openapi/nest.v1.yaml`.
 This document describes the nest implementation, not new wire behavior.
@@ -71,21 +71,29 @@ Registration is one account per public key per nest.
   `/auth/verify` instead.
 - `409 username_taken` means another key owns the handle.
 - `403 registration_closed` includes `details.invite_required = true`.
-- A failed registration transaction rolls back the challenge and never creates a
+- `403 invalid_invite` means the code is unknown, expired, exhausted, or
+  revoked.
+- An invite is consumed exactly once, atomically with account creation. A failed
+  registration rolls back the challenge and the invite and never creates a
   partial account.
+- Invite codes are 32-character base64url tokens. Only their SHA-256 hash is
+  stored; codes are never logged or written to audit rows.
 
-Configuration supports two registration modes:
+Configuration supports three registration modes:
 
 ```toml
 [auth]
-registration = "open"   # anybody with a key may register
-# registration = "closed"
+registration = "open"     # anybody with a key may register; invite ignored
+# registration = "invite" # a valid active invite is required
+# registration = "closed" # no new accounts, even with an invite
 ```
 
-Invite validation and redemption land with the invite table in N06. Until then a
-closed nest rejects every registration with `403 registration_closed`; it does
-not accept a placeholder invite. The request field `invite_code` is parsed but
-has no effect in N02.
+`HUGINN_AUTH_REGISTRATION` overrides the TOML value. In `invite` mode a missing
+or blank code returns `registration_closed` with `invite_required = true`; an
+unusable code returns `invalid_invite`. A fresh invite-only nest has no implicit
+first-user exemption, so the operator creates the first invite with
+`nest invite create`. See `docs/members.md` for the operator commands and the
+invite model.
 
 Banned accounts cannot register, verify, refresh, or use an access token. They
 receive `403 forbidden`.
@@ -219,10 +227,13 @@ The table is internal in N02; no admin API or retention policy exists yet.
 - **Lost nest identity key:** restore it from backup; otherwise the nest is a new
   identity to flock and clients.
 
-## Not implemented in N02
+## Not implemented yet
 
-- Invite creation and redemption (N06).
-- `PATCH /api/v1/users/@me` and member listing (later identity/member chunks).
+- Invite management over HTTP. The pinned `1.0.0-rc.1` contract has no invite
+  CRUD endpoints; N06 manages invites with `nest invite` commands. Redemption
+  through `POST /auth/register` is implemented.
+- `PATCH /api/v1/users/@me` profile updates.
+- Role assignment and timeout updates on members (N07).
 - Session-management APIs.
 - Per-route distributed rate limiting; the limiter is process-local.
 

@@ -21,8 +21,8 @@ log_level = "info"
 log_format = "text"
 
 [auth]
-# "open" allows a new key to register; "closed" rejects registration until the
-# invite flow lands in N06.
+# "open" allows a new key to register; "invite" requires a valid code from
+# `nest invite create`; "closed" rejects every new account.
 registration = "open"
 access_token_ttl = "15m"
 refresh_token_ttl = "720h"

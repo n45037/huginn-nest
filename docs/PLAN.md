@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N05 text messaging complete
+Status: N06 invites and members complete
 Updated: 2026-12-08
 Repository: `huginn-nest`
 
@@ -240,7 +240,7 @@ Video (N11):
 | N03 Rooms and channels | complete | `plans/03-rooms-channels.md` |
 | N04 Gateway | complete | `plans/04-gateway.md` |
 | N05 Text messaging | complete | `plans/05-text-messaging.md` |
-| N06 Invites and members | not started | `plans/06-invites-members.md` (not materialized) |
+| N06 Invites and members | complete | `plans/06-invites-members.md` |
 | N07 Roles, permissions, moderation | not started | `plans/07-roles-permissions.md` (not materialized) |
 | N08 Attachments and reactions | not started | `plans/08-attachments-reactions.md` (not materialized) |
 | N09 Message retention and disk management | not started | `plans/09-retention.md` (not materialized) |
@@ -300,7 +300,8 @@ Create ADRs in `docs/adr/` for:
 - N03 rooms and channels is complete: first-user ownership, the permission stub, room/channel CRUD, ordering, cursor pagination, default bootstrap, and HTTP tests.
 - N04 gateway is complete: `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeats, live revocation, sequenced dispatch, resume replay, presence, backpressure, and graceful shutdown.
 - N05 text messaging is complete: message schema, nonce idempotency, slowmode, embeds, mentions, before/after/around pagination, edits/deletes, and message gateway events.
-- Git repository is initialized and `origin/main` is synced through N05.
+- N06 invites and members is complete: hashed invite codes with expiry/uses/revocation, invite-only registration, the member list/get/nickname API, and `member.add`/`member.update` gateway events.
+- Git repository is initialized and `origin/main` is synced through N05; the N06 commits are local until the session is pushed.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md`, `plans/02-identity-auth.md`, and `plans/03-rooms-channels.md` are complete.
-- Start at N06 (invites and members): materialize `plans/06-invites-members.md` before coding.
+- `plans/01-foundation.md` through `plans/06-invites-members.md` are complete.
+- Start at N07 (roles, permissions, moderation): materialize `plans/07-roles-permissions.md` before coding.

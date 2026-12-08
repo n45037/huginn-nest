@@ -168,11 +168,15 @@ Requirements:
 - Configuration: TOML via `HUGINN_CONFIG`, overridden by `HUGINN_*` environment
   variables. Keep secrets out of committed files. Set `public_url` to the
   canonical HTTPS URL; it is advertised in `/.well-known/huginn`.
-- Auth: `[auth]` controls open/closed registration, token and challenge
+- Auth: `[auth]` controls open/invite/closed registration, token and challenge
   lifetimes, and rate limits. See `docs/auth.md`. The limiter keys on the direct
   peer address, so behind a proxy all clients share the proxy's bucket; size
   `rate_limit_per_minute` accordingly and do not blindly trust forwarded
   headers.
+- Invites: invite-only nests are managed with `nest invite create`, `nest invite
+  list`, and `nest invite revoke` on the same host and data directory as the
+  server. Codes are printed once and stored only as hashes. See
+  `docs/members.md`.
 - Gateway: `[gateway]` controls heartbeat interval/timeout, identify timeout,
   resume window, and frame size. The reverse proxy must forward WebSocket
   upgrades on `/gateway/v1`; sessions are closed with `4011` on SIGTERM. See
@@ -183,6 +187,8 @@ Requirements:
 - [ ] Set `HUGINN_ENV=production` and `HUGINN_LOG_FORMAT=json`.
 - [ ] Set `public_url`/`HUGINN_PUBLIC_URL` to the canonical HTTPS URL.
 - [ ] Review `[auth]` registration mode and rate limits for your community.
+- [ ] For `registration = "invite"`, create the first invite before announcing
+      the nest, and keep the code out of logs and chat history.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
 - [ ] Schedule encrypted backups of the data directory and test a restore.
