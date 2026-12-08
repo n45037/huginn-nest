@@ -301,7 +301,7 @@ Create ADRs in `docs/adr/` for:
 - N04 gateway is complete: `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeats, live revocation, sequenced dispatch, resume replay, presence, backpressure, and graceful shutdown.
 - N05 text messaging is complete: message schema, nonce idempotency, slowmode, embeds, mentions, before/after/around pagination, edits/deletes, and message gateway events.
 - N06 invites and members is complete: hashed invite codes with expiry/uses/revocation, invite-only registration, the member list/get/nickname API, and `member.add`/`member.update` gateway events.
-- Git repository is initialized and `origin/main` is synced through N05; the N06 commits are local until the session is pushed.
+- Git repository is initialized and `origin/main` is synced through N06; CI run `48162794236` passed.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
 - `plans/01-foundation.md` through `plans/06-invites-members.md` are complete.
 - Start at N07 (roles, permissions, moderation): materialize `plans/07-roles-permissions.md` before coding.

@@ -7,7 +7,7 @@ Updated: 2026-12-08 by OpenCode (N06 invites and members)
 - **Last session:** 2026-12-08 — completed N06 end to end.
 - **Current chunk:** N06 — Invites and members. **Status: complete.** Do not start N07 until a new session is instructed.
 - **Next chunk:** N07 — Roles, permissions, moderation. Its file `plans/07-roles-permissions.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered invite creation, invite-only registration, member list/get/nickname, and member gateway events. CI has not run for these local commits yet.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered invite creation, invite-only registration, member list/get/nickname, and member gateway events. CI run `48162794236` passed on `main` for the N06 push (`make check` on Ubuntu).
 - **What works:**
   - All N01–N05 behavior remains: pinned `1.0.0-rc.1` snapshot, meta/auth/rooms/channels/messages, gateway lifecycle/resume/presence, and message dispatches.
   - Migration `0005_invites_members`: `invites` (`id`, `code_hash`, nullable `created_by`, `created_at`, nullable `expires_at`, `max_uses`, `uses`, nullable `revoked_at`) plus `users.nickname` and `users.timeout_until`.
@@ -90,7 +90,7 @@ Updated: 2026-12-08 by OpenCode (N06 invites and members)
 
 | Item | State |
 |---|---|
-| Git repository | initialized; N06 commits are local on top of `origin/main` through N05 |
+| Git repository | initialized; N06 is pushed to `origin/main` |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
 | SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages`, `0005_invites_members` |
@@ -106,7 +106,7 @@ Updated: 2026-12-08 by OpenCode (N06 invites and members)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N06 commits not yet pushed |
+| CI | workflow present; N06 run `48162794236` passed on `main` |
 | Completed chunks | N01, N02, N03, N04, N05, N06 |
 | Next chunk file | `plans/07-roles-permissions.md` not materialized |
 
@@ -120,7 +120,7 @@ Updated: 2026-12-08 by OpenCode (N06 invites and members)
 - Added the member store projection, domain service, list/get/nickname REST routes, and permissions.
 - Added `member.add`/`member.update` gateway dispatches and the self `member.add` after a fresh READY.
 - Added store/domain/HTTP/auth/gateway tests, `docs/members.md`, and updated auth/architecture/gateway/security/deployment/README/PLAN docs.
-- Commits: `372ccc1` invites, `daa9d37` invite gate, `a95fae2` members, `0179437` gateway member events, `837a15a` invite rate limit, plus this docs/hand-off commit.
+- Commits: `372ccc1` invites, `daa9d37` invite gate, `a95fae2` members, `0179437` gateway member events, `837a15a` invite rate limit, `7785d76` docs/hand-off. CI run `48162794236` passed.
 
 ### 2026-12-08 — N05 text messaging
 - Added migration `0004_messages` and message/mention store operations with channel-ordered pagination.
