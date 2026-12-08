@@ -1,0 +1,105 @@
+# Huginn Nest
+
+A self-hosted Huginn nest: a single-binary, Discord-like community server
+written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
+identity, rooms, channels, messages, permissions, moderation, gateway events,
+and (later) voice, video, and Lua scripting.
+
+**Status:** N01 foundation. The binary serves health, readiness, nest info, and
+the well-known document; SQLite, the nest identity key, Docker packaging, and
+CI work. Auth, rooms, the gateway, and messaging land in N02–N05. The protocol
+snapshot is not published yet, so the well-known document shape is provisional.
+
+## Quick start
+
+With Docker (single service, persistent volume):
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+curl -fsS localhost:8080/healthz
+curl -fsS localhost:8080/readyz
+curl -fsS localhost:8080/.well-known/huginn-nest.json
+```
+
+From source:
+
+```bash
+go run ./cmd/nest serve
+```
+
+The binary creates `./data` with mode 0700, the SQLite database with WAL and
+incremental auto-vacuum, and `nest_ed25519.key` with mode 0600. Embedded
+migrations run automatically at startup.
+
+Configuration can also come from TOML: copy `nest.example.toml` to `nest.toml`
+and set `HUGINN_CONFIG=nest.toml`. `HUGINN_*` environment variables override
+TOML values.
+
+## API (N01)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/healthz` | Liveness; does not touch SQLite |
+| GET | `/readyz` | Readiness; 503 when SQLite is unreachable |
+| GET | `/.well-known/huginn-nest.json` | Nest identity, versions, features, limits, public key |
+| GET | `/api/v1/nest` | Same nest document for API clients |
+
+The well-known document is a draft pending `huginn-protocol` P01. Later chunks
+add auth, rooms, channels, gateway, messages, moderation, attachments,
+retention, voice, and video from the pinned protocol spec.
+
+## Commands
+
+```bash
+make dev        # run the nest locally
+make build      # build bin/nest
+make test       # go test ./...
+make lint       # go vet + golangci-lint
+make check      # lint + test + build
+make sync-spec  # refresh the pinned protocol snapshot
+make tools      # install golangci-lint
+```
+
+`make sync-spec` fails with an explanation until `huginn-protocol` publishes a
+`SPEC_VERSION`. Set `PROTOCOL_REPO` if the protocol checkout is not a sibling
+directory.
+
+## Repository layout
+
+```text
+cmd/nest/           CLI: serve, version
+internal/config/    TOML + HUGINN_* config
+internal/http/      Fiber routes, middleware, handlers
+internal/store/     SQLite pool, migrations, queries
+internal/nestkey/   Ed25519 nest identity key
+internal/id/        Type-prefixed ULIDs
+internal/logging/   slog setup
+internal/version/   API, gateway, and build versions
+migrations/         embedded forward-only SQL
+spec/               pinned huginn-protocol snapshot (placeholder)
+docs/               plan, progress, architecture, security, deployment, ADRs
+plans/              one chunk per session
+```
+
+Read `AGENTS.md` before changing code. The protocol repository is normative;
+this repo must not invent wire fields, opcodes, or events.
+
+## Security
+
+- Treat every request body, header, filename, and WebSocket payload as
+  untrusted.
+- Enforce authentication and permissions server-side; UI gating is not
+  security.
+- Use parameterized SQL only. The database and nest key live in a 0700 data
+  directory as 0600 files.
+- Never log tokens, private keys, message contents, or IP addresses without a
+  retention policy.
+- Terminate TLS at a reverse proxy in production.
+
+See `docs/security.md` for the full model and `docs/deployment.md` for backups,
+upgrades, and TLS.
+
+## License
+
+No license has been selected for this repository yet.

@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: pre-bootstrap, planning docs only
+Status: N01 foundation complete
 Updated: 2026-12-08
 Repository: `huginn-nest`
 
@@ -235,7 +235,7 @@ Video (N11):
 
 | Chunk | Status | File |
 |---|---|---|
-| N01 Foundation and meta | not started | `plans/01-foundation.md` |
+| N01 Foundation and meta | complete | `plans/01-foundation.md` |
 | N02 Identity and auth | not started | `plans/02-identity-auth.md` (not materialized) |
 | N03 Rooms and channels | not started | `plans/03-rooms-channels.md` (not materialized) |
 | N04 Gateway | not started | `plans/04-gateway.md` (not materialized) |
@@ -295,8 +295,9 @@ Create ADRs in `docs/adr/` for:
 
 ## 16. Current state
 
-- No code yet.
-- No git repository yet; N01 initializes it.
-- No vendored protocol snapshot yet; N01 adds `spec/` and `SPEC_VERSION` once `huginn-protocol` P01 exists.
+- N01 foundation is complete: Fiber app, SQLite with migrations, meta endpoints, nest identity key, Docker, CI, and docs.
+- Git repository is initialized with local commits; no remote yet.
+- `spec/` is a placeholder and `SPEC_VERSION` is `unreleased`; the protocol snapshot lands when `huginn-protocol` P01 publishes one.
+- The well-known and `/api/v1/nest` shapes are provisional drafts pending protocol P01.
 - Only `plans/01-foundation.md` is materialized.
-- Start at N01.
+- Start at N02: materialize `plans/02-identity-auth.md` before coding.
