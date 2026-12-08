@@ -224,5 +224,8 @@ The table is internal in N02; no admin API or retention policy exists yet.
 - Invite creation and redemption (N06).
 - `PATCH /api/v1/users/@me` and member listing (later identity/member chunks).
 - Session-management APIs.
-- Gateway `IDENTIFY` authentication (N04).
 - Per-route distributed rate limiting; the limiter is process-local.
+
+Gateway authentication is implemented in N04; see `docs/gateway.md`. Gateway
+sessions validate the access token once in `IDENTIFY` and re-check revocation and
+bans on heartbeats; access-token expiry alone does not close a live session.

@@ -30,3 +30,11 @@ challenge_ttl = "60s"
 # Set either limit to 0 to disable that rate limit.
 rate_limit_per_minute = 30
 registration_limit_per_hour = 20
+
+[gateway]
+heartbeat_interval = "30s"
+heartbeat_timeout = "10s"
+identify_timeout = "10s"
+resume_window = "5m"
+max_payload_bytes = 1048576
+connection_rate_per_minute = 60

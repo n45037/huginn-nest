@@ -36,8 +36,10 @@ import (
 
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
+	"github.com/huginn/huginn-nest/internal/gateway"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/store"
+	"github.com/huginn/huginn-nest/internal/version"
 	"github.com/huginn/huginn-nest/migrations"
 )
 
@@ -54,6 +56,7 @@ type authTestEnv struct {
 	private ed25519.PrivateKey
 	public  string
 	nestID  string
+	gateway *gateway.Hub
 }
 
 func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
@@ -117,6 +120,25 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 
 	community := domain.NewCommunity(st, clock.Now)
 
+	gatewayHub, err := gateway.New(gateway.Config{
+		Version:           version.GatewayVersion,
+		HeartbeatInterval: 30 * time.Second,
+		HeartbeatTimeout:  10 * time.Second,
+		IdentifyTimeout:   10 * time.Second,
+		ResumeWindow:      5 * time.Minute,
+		MaxPayloadBytes:   1 << 20,
+		Auth:              service,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatalf("gateway.New: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = gatewayHub.Shutdown(ctx)
+		cancel()
+	})
+
 	app := New(Options{
 		NestID:       nestID,
 		Name:         "Test Nest",
@@ -129,6 +151,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Users:        st,
 		Auth:         service,
 		Community:    community,
+		Gateway:      gatewayHub,
 		ReadyTimeout: time.Second,
 	})
 
@@ -139,6 +162,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		private: userPrivate,
 		public:  base64.RawURLEncoding.EncodeToString(userPrivate.Public().(ed25519.PublicKey)),
 		nestID:  nestID,
+		gateway: gatewayHub,
 	}
 }
 

@@ -67,24 +67,35 @@ const (
 	RegistrationClosed = "closed"
 )
 
+// GatewayConfig controls the WebSocket gateway lifecycle.
+type GatewayConfig struct {
+	HeartbeatInterval       Duration `toml:"heartbeat_interval"`
+	HeartbeatTimeout        Duration `toml:"heartbeat_timeout"`
+	IdentifyTimeout         Duration `toml:"identify_timeout"`
+	ResumeWindow            Duration `toml:"resume_window"`
+	MaxPayloadBytes         int64    `toml:"max_payload_bytes"`
+	ConnectionRatePerMinute int      `toml:"connection_rate_per_minute"`
+}
+
 // Config is the complete nest configuration.
 type Config struct {
-	Env             string     `toml:"env"`
-	Host            string     `toml:"host"`
-	Port            int        `toml:"port"`
-	PublicURL       string     `toml:"public_url"`
-	Name            string     `toml:"name"`
-	Description     string     `toml:"description"`
-	DataDir         string     `toml:"data_dir"`
-	DBMaxConns      int        `toml:"db_max_conns"`
-	DBBusyTimeout   Duration   `toml:"db_busy_timeout"`
-	ShutdownTimeout Duration   `toml:"shutdown_timeout"`
-	ReadTimeout     Duration   `toml:"read_timeout"`
-	WriteTimeout    Duration   `toml:"write_timeout"`
-	IdleTimeout     Duration   `toml:"idle_timeout"`
-	LogLevel        string     `toml:"log_level"`
-	LogFormat       string     `toml:"log_format"`
-	Auth            AuthConfig `toml:"auth"`
+	Env             string        `toml:"env"`
+	Host            string        `toml:"host"`
+	Port            int           `toml:"port"`
+	PublicURL       string        `toml:"public_url"`
+	Name            string        `toml:"name"`
+	Description     string        `toml:"description"`
+	DataDir         string        `toml:"data_dir"`
+	DBMaxConns      int           `toml:"db_max_conns"`
+	DBBusyTimeout   Duration      `toml:"db_busy_timeout"`
+	ShutdownTimeout Duration      `toml:"shutdown_timeout"`
+	ReadTimeout     Duration      `toml:"read_timeout"`
+	WriteTimeout    Duration      `toml:"write_timeout"`
+	IdleTimeout     Duration      `toml:"idle_timeout"`
+	LogLevel        string        `toml:"log_level"`
+	LogFormat       string        `toml:"log_format"`
+	Auth            AuthConfig    `toml:"auth"`
+	Gateway         GatewayConfig `toml:"gateway"`
 }
 
 // Defaults returns the baseline configuration used before TOML and environment
@@ -113,6 +124,14 @@ func Defaults() Config {
 			ChallengeTTL:             Duration(60 * time.Second),
 			RateLimitPerMinute:       30,
 			RegistrationLimitPerHour: 20,
+		},
+		Gateway: GatewayConfig{
+			HeartbeatInterval:       Duration(30 * time.Second),
+			HeartbeatTimeout:        Duration(10 * time.Second),
+			IdentifyTimeout:         Duration(10 * time.Second),
+			ResumeWindow:            Duration(5 * time.Minute),
+			MaxPayloadBytes:         1 << 20,
+			ConnectionRatePerMinute: 60,
 		},
 	}
 }
@@ -158,6 +177,18 @@ func applyEnv(cfg *Config) error {
 		}
 		*dst = n
 	}
+	setInt64 := func(key string, dst *int64) {
+		v, ok := os.LookupEnv(key)
+		if !ok {
+			return
+		}
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s must be an integer: %w", key, err))
+			return
+		}
+		*dst = n
+	}
 	setDuration := func(key string, dst *Duration) {
 		v, ok := os.LookupEnv(key)
 		if !ok {
@@ -193,6 +224,13 @@ func applyEnv(cfg *Config) error {
 	setDuration("HUGINN_AUTH_CHALLENGE_TTL", &cfg.Auth.ChallengeTTL)
 	setInt("HUGINN_AUTH_RATE_LIMIT_PER_MINUTE", &cfg.Auth.RateLimitPerMinute)
 	setInt("HUGINN_AUTH_REGISTRATION_LIMIT_PER_HOUR", &cfg.Auth.RegistrationLimitPerHour)
+
+	setDuration("HUGINN_GATEWAY_HEARTBEAT_INTERVAL", &cfg.Gateway.HeartbeatInterval)
+	setDuration("HUGINN_GATEWAY_HEARTBEAT_TIMEOUT", &cfg.Gateway.HeartbeatTimeout)
+	setDuration("HUGINN_GATEWAY_IDENTIFY_TIMEOUT", &cfg.Gateway.IdentifyTimeout)
+	setDuration("HUGINN_GATEWAY_RESUME_WINDOW", &cfg.Gateway.ResumeWindow)
+	setInt64("HUGINN_GATEWAY_MAX_PAYLOAD_BYTES", &cfg.Gateway.MaxPayloadBytes)
+	setInt("HUGINN_GATEWAY_CONNECTION_RATE_PER_MINUTE", &cfg.Gateway.ConnectionRatePerMinute)
 
 	return errors.Join(errs...)
 }
@@ -266,6 +304,28 @@ func (c Config) Validate() error {
 	}
 	if c.Auth.RegistrationLimitPerHour < 0 {
 		errs = append(errs, errors.New("auth.registration_limit_per_hour must not be negative"))
+	}
+
+	if c.Gateway.HeartbeatInterval.Std() < time.Second {
+		errs = append(errs, errors.New("gateway.heartbeat_interval must be at least 1s"))
+	}
+	if c.Gateway.HeartbeatTimeout.Std() < time.Second {
+		errs = append(errs, errors.New("gateway.heartbeat_timeout must be at least 1s"))
+	}
+	if c.Gateway.HeartbeatTimeout.Std() > c.Gateway.HeartbeatInterval.Std() {
+		errs = append(errs, errors.New("gateway.heartbeat_timeout must not exceed gateway.heartbeat_interval"))
+	}
+	if c.Gateway.IdentifyTimeout.Std() <= 0 || c.Gateway.IdentifyTimeout.Std() > 10*time.Second {
+		errs = append(errs, errors.New("gateway.identify_timeout must be between 1ns and 10s"))
+	}
+	if c.Gateway.ResumeWindow.Std() < 5*time.Minute {
+		errs = append(errs, errors.New("gateway.resume_window must be at least 5m"))
+	}
+	if c.Gateway.MaxPayloadBytes < 1024 || c.Gateway.MaxPayloadBytes > 16<<20 {
+		errs = append(errs, errors.New("gateway.max_payload_bytes must be between 1024 and 16777216"))
+	}
+	if c.Gateway.ConnectionRatePerMinute < 0 {
+		errs = append(errs, errors.New("gateway.connection_rate_per_minute must not be negative"))
 	}
 
 	return errors.Join(errs...)

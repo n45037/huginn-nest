@@ -21,14 +21,17 @@ import (
 	"context"
 	"log/slog"
 	"runtime/debug"
+	"strconv"
 	"time"
 
+	"github.com/gofiber/contrib/v3/websocket"
 	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/recover"
+	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
+	"github.com/huginn/huginn-nest/internal/gateway"
 	"github.com/huginn/huginn-nest/internal/version"
 )
 
@@ -62,6 +65,7 @@ type Options struct {
 	Users       UserCounter
 	Auth        *auth.Service
 	Community   *domain.Community
+	Gateway     *gateway.Hub
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -81,6 +85,7 @@ type server struct {
 	users        UserCounter
 	auth         *auth.Service
 	community    *domain.Community
+	gateway      *gateway.Hub
 	readyTimeout time.Duration
 }
 
@@ -115,6 +120,7 @@ func New(opts Options) *fiber.App {
 		users:        opts.Users,
 		auth:         opts.Auth,
 		community:    opts.Community,
+		gateway:      opts.Gateway,
 		readyTimeout: readyTimeout,
 	}
 
@@ -131,7 +137,7 @@ func New(opts Options) *fiber.App {
 	app.Use(requestid.New())
 	app.Use(specVersionHeader())
 	app.Use(requestLogger(logger))
-	app.Use(recover.New(recover.Config{
+	app.Use(fiberrecover.New(fiberrecover.Config{
 		EnableStackTrace: true,
 		StackTraceHandler: func(c fiber.Ctx, recovered any) {
 			logger.Error("panic recovered",
@@ -169,6 +175,44 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/nest/channels/:channel_id", s.requireAuth, s.getChannel)
 		app.Patch("/api/v1/nest/channels/:channel_id", s.requireAuth, requireJSON, s.updateChannel)
 		app.Delete("/api/v1/nest/channels/:channel_id", s.requireAuth, s.deleteChannel)
+	}
+
+	if s.gateway != nil {
+		app.Get("/gateway/v1",
+			func(c fiber.Ctx) error {
+				if !websocket.IsWebSocketUpgrade(c) {
+					return writeAPIError(c,
+						fiber.StatusBadRequest,
+						"invalid_request",
+						"This endpoint requires a WebSocket upgrade.",
+						nil,
+					)
+				}
+				if allowed, retryAfter := s.gateway.AllowConnection(c.IP()); !allowed {
+					c.Set(fiber.HeaderRetryAfter, strconv.Itoa(retryAfter))
+					return writeAPIError(c,
+						fiber.StatusTooManyRequests,
+						"rate_limited",
+						"Too many gateway connections.",
+						map[string]any{"retry_after": retryAfter},
+					)
+				}
+				return c.Next()
+			},
+			websocket.New(func(conn *websocket.Conn) {
+				s.gateway.Serve(conn.Conn)
+			}, websocket.Config{
+				RecoverHandler: func(conn *websocket.Conn) {
+					if recovered := recover(); recovered != nil {
+						s.logger.Error("gateway panic recovered",
+							"panic", recovered,
+							"stack", string(debug.Stack()),
+						)
+						_ = conn.Close()
+					}
+				},
+			}),
+		)
 	}
 
 	return app

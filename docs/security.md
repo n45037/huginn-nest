@@ -76,10 +76,21 @@ protecting a fully compromised host.
 
 ## Gateway
 
-- Authenticate IDENTIFY with an access token.
-- Validate every payload against the protocol; reject unknown opcodes.
-- Bound the resume buffer and session count.
-- Heartbeats and resume rules follow `huginn-protocol` (N04).
+- Authenticate only in `IDENTIFY`; never accept tokens from the URL, query,
+  cookies, or handshake headers.
+- Validate the gateway version and token before `READY`; reject with `4001`,
+  `4002`, or `4003` as appropriate.
+- Bound frame size, send-queue depth, write deadlines, and heartbeat rate.
+- Re-check the session on heartbeats; revoke live sessions with `4010` and ban
+  with `4003`.
+- Resume tokens are random, single-use, hashed in memory, and expire. They are
+  bearer credentials for replaying private events and are never logged.
+- Authorize every dispatch at enqueue and replay time. N04 events are
+  nest-scoped presence only; N05 must filter channel-scoped events by
+  `VIEW_CHANNEL`.
+- Close slow clients instead of queueing unbounded output.
+- Shutdown closes sessions with `4011` before SQLite closes.
+- See `docs/gateway.md`.
 
 ## Retention and storage reclamation
 

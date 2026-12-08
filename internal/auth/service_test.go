@@ -480,6 +480,33 @@ func TestBannedUserCannotAuthenticate(t *testing.T) {
 	}
 }
 
+func TestCheckSessionIgnoresAccessExpiryButRejectsBan(t *testing.T) {
+	env := newTestEnv(t, true, nil)
+	pair := env.register(t, env.public, "ada")
+	principal, err := env.service.Authenticate(context.Background(), "Bearer "+pair.AccessToken, "req-auth")
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+
+	env.clock.now = env.clock.now.Add(16 * time.Minute)
+	checked, err := env.service.CheckSession(context.Background(), principal.User.ID, principal.FamilyID)
+	if err != nil {
+		t.Fatalf("CheckSession after access expiry: %v", err)
+	}
+	if checked.User.ID != principal.User.ID {
+		t.Fatalf("checked user = %q", checked.User.ID)
+	}
+
+	until := env.clock.now.Add(24 * time.Hour)
+	if err := env.store.SetUserBannedUntil(context.Background(), principal.User.ID, &until, env.clock.now); err != nil {
+		t.Fatalf("SetUserBannedUntil: %v", err)
+	}
+	_, err = env.service.CheckSession(context.Background(), principal.User.ID, principal.FamilyID)
+	if !IsCode(err, "forbidden") {
+		t.Fatalf("banned CheckSession error = %v", err)
+	}
+}
+
 func TestRateLimit(t *testing.T) {
 	env := newTestEnv(t, true, func(cfg *Config) {
 		cfg.RateLimitPerMinute = 2

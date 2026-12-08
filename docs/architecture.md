@@ -41,6 +41,7 @@ data/attachments/ (later)
 | `internal/http` | Fiber app, routes, middleware, handlers |
 | `internal/auth` | Ed25519 challenge, registration, tokens, REST bearer auth, rate limits |
 | `internal/domain` | Fiber-free room and channel validation/use cases |
+| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence |
 | `internal/permissions` | v1 permission bits and the N03 owner/member stub resolver |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -51,9 +52,8 @@ data/attachments/ (later)
 | `migrations` | Embedded forward-only SQL |
 | `spec` | Pinned `huginn-protocol` snapshot |
 
-Later chunks fill in `internal/gateway`, `internal/retention`,
-`internal/attachments`, `internal/media`, and `internal/lua` as described in
-`docs/PLAN.md`. `internal/domain` and `internal/permissions` grow with messages,
+Later chunks fill in `internal/retention`, `internal/attachments`,
+`internal/media`, and `internal/lua` as described in `docs/PLAN.md`. `internal/domain` and `internal/permissions` grow with messages,
 members, roles, and moderation.
 
 ## Boundaries
@@ -68,7 +68,8 @@ members, roles, and moderation.
   never trusted.
 - Room/channel handlers are Fiber-free in `internal/domain`; the HTTP layer only
   binds, authorizes, and renders protocol JSON.
-- The gateway hub will own session state; handlers publish events through it.
+- The gateway hub owns session state, per-user sequences, and resume buffers;
+  REST handlers will publish events through it in later chunks.
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown.
 - The SFU stays behind an interface so it can be split into another process
@@ -126,10 +127,10 @@ pending attachment deletion queue.
   key, and auth signing key are 0600.
 - Migrations are embedded and applied at startup before the listener accepts
   traffic. They are forward-only; rollback is restoring a backup.
-- `serve` starts the store, migrations, nest identity, keys, auth service, HTTP
-  listener, and drains on SIGTERM for up to `shutdown_timeout`. Shutdown order
-  will become: stop accepting requests, close gateway sessions, stop workers,
-  close the database.
+- `serve` starts the store, migrations, nest identity, keys, auth service,
+  community defaults, gateway hub, and HTTP listener. Shutdown order is: stop
+  accepting requests, close gateway sessions with `4011`, stop workers when they
+  exist, then close the database.
 - `/healthz` is liveness; `/readyz` pings SQLite and returns 503 on failure.
 
 ## Versioning and compatibility
@@ -139,7 +140,7 @@ pending attachment deletion queue.
 - The well-known document at `/.well-known/huginn` advertises the pinned spec
   version, API and gateway versions, feature flags, limits, software, and the
   nest public key. `/.well-known/huginn-nest.json` is a deprecated alias.
-- The gateway shares the HTTP listener and negotiates its version in
-  HELLO/IDENTIFY (N04).
+- The gateway shares the HTTP listener at `/gateway/v1` and negotiates its
+  version in HELLO/IDENTIFY. See `docs/gateway.md`.
 - The vendored `spec/` snapshot is authoritative; its source tag, commit, and
   manifest hash are recorded in `SPEC_SOURCE`.

@@ -1,0 +1,237 @@
+# Gateway — Huginn Nest
+
+Status: N04 implementation, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Normative sources: `spec/docs/gateway.md`, `spec/docs/events.md`,
+`spec/docs/errors.md`, `spec/asyncapi/gateway.v1.yaml`, and the JSON Schemas in
+`spec/schemas/gateway/`.
+
+## Endpoint and transport
+
+- URL: `wss://<nest-host>/gateway/v1`.
+- The well-known document advertises `gateway.versions: ["1"]` and the URL.
+- Plain `ws://` is for loopback development only.
+- Every frame is one UTF-8 JSON text frame. Binary frames close with `1003`.
+- Authentication happens only in `IDENTIFY`; tokens are never accepted from the
+  URL, query, cookies, or handshake headers.
+- The default maximum text frame is 1 MiB (`max_payload_bytes`); larger frames
+  close with `1009`.
+- Non-WebSocket requests to `/gateway/v1` receive `400 invalid_request`.
+
+The contributing Fibers v3 WebSocket adapter owns the upgrade. The gateway
+handler has its own panic recovery and close frame handling.
+
+## Message set
+
+| Op | Direction | Purpose |
+|---|---|---|
+| `HELLO` | gateway → client | Version, heartbeat policy, payload limit, resume window, server time |
+| `IDENTIFY` | client → gateway | Access token, version, capabilities, optional resume token |
+| `READY` | gateway → client | Authenticated user, session ID, resume state, `last_seq` |
+| `HEARTBEAT` | both | Server sequence beacon and client acknowledgement |
+| `DISPATCH` | gateway → client | Sequenced event envelope |
+| `VOICE_SIGNAL` | both | Reserved for N10/N11; rejected with `4000` while media is disabled |
+
+v1 does **not** define `RESUME`, `RESUMED`, `HEARTBEAT_ACK`,
+`INVALID_SESSION`, or `VOICE_STATE`.
+
+## Lifecycle
+
+1. The client opens the socket and waits.
+2. The gateway sends `HELLO` immediately (within 5 seconds).
+3. The client sends `IDENTIFY` within 10 seconds (configurable to a shorter
+   timeout, never longer). Missing `IDENTIFY` closes `4004`.
+4. The gateway validates the token, version, and optional resume token.
+5. On success it sends `READY` and starts the heartbeat loop.
+6. The client sends `HEARTBEAT` acknowledgements and, when media lands,
+   `VOICE_SIGNAL` frames. Nothing else is accepted.
+
+`IDENTIFY.d.capabilities` is advisory; unknown values are ignored. Unknown JSON
+fields are ignored. Unknown client opcodes close `4000`.
+
+## HELLO
+
+```json
+{
+  "op": "HELLO",
+  "d": {
+    "gateway_version": "1",
+    "heartbeat_interval_ms": 30000,
+    "heartbeat_timeout_ms": 10000,
+    "max_payload_bytes": 1048576,
+    "resume_window_ms": 300000,
+    "server_time": "2026-12-08T12:00:00.000Z"
+  }
+}
+```
+
+Values are fixed for the connection. Clients must read them on every connect.
+
+## READY
+
+```json
+{
+  "op": "READY",
+  "d": {
+    "gateway_version": "1",
+    "session_id": "gws_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "resumed": false,
+    "resume_token": "test-only-resume-token-0001",
+    "resume_expires_at": "2026-12-08T12:05:00.000Z",
+    "heartbeat_interval_ms": 30000,
+    "heartbeat_timeout_ms": 10000,
+    "last_seq": 0,
+    "user": {
+      "id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "display_name": "Ada",
+      "avatar_url": null,
+      "created_at": "2026-12-08T12:00:00.000Z"
+    }
+  }
+}
+```
+
+- `session_id` is opaque, diagnostic only, and not a credential.
+- `last_seq` is the highest sequence applied to this user when `READY` was
+  produced. Presence events may follow immediately with higher sequences.
+- `resume_token` is fresh on every connection and single-use.
+- Access-token expiry does not close a live session. Revocation and bans do.
+
+## Heartbeats
+
+Every `heartbeat_interval_ms` the gateway sends:
+
+```json
+{ "op": "HEARTBEAT", "d": { "seq": 42 } }
+```
+
+The client must answer within `heartbeat_timeout_ms`:
+
+```json
+{ "op": "HEARTBEAT", "d": { "ack_seq": 42 } }
+```
+
+- A client may send an acknowledgement at most once per second; faster traffic
+  closes `4009`.
+- A lower `ack_seq` than previously sent is ignored.
+- Missing acknowledgement after a server heartbeat closes `4008`.
+- Heartbeats consume no sequence number and are not replayed.
+- On each heartbeat the gateway re-checks the session. A revoked family closes
+  `4010`; a banned user closes `4003`. A database failure closes `1011`.
+
+## Dispatch, sequence, and resume
+
+- Each user has a monotonic stream starting at `1`. Events are delivered in
+  increasing order; different users can have different sequence numbers for the
+  same mutation.
+- Resume tokens are random, bound to the user and connection, hashed in memory,
+  and expire after `resume_window_ms` (minimum 5 minutes).
+- `IDENTIFY.d.resume_token` consumes the token. If replay is possible,
+  `READY.resumed` is true and every buffered `DISPATCH` after the last
+  acknowledged sequence is sent with its original sequence.
+- An expired, unknown, consumed, or unreplayable token produces a normal
+  `READY` with `resumed: false`, a new token, and the current `last_seq`. The
+  client discards cached gateway state and refetches through REST.
+- The replay buffer keeps at least 5 minutes and is capped at 1024 events per
+  user. If an acknowledgement point is older than the buffer, resume is refused
+  rather than partially replayed.
+- A resume token is single-use. Issuing a new one invalidates the previous token
+  for that connection.
+- Delivery is at-least-once; duplicates are expected after reconnect.
+
+Sequence and resume state are in memory. A process restart loses them; every
+client gets `resumed: false` and must refetch. Persisting sequences across
+restarts is a recorded follow-up gap.
+
+## Presence
+
+The first event source in N04 is `presence.update`:
+
+```json
+{
+  "op": "DISPATCH",
+  "seq": 1,
+  "d": {
+    "event": "presence.update",
+    "data": { "user_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV", "status": "online" }
+  }
+}
+```
+
+- Presence is per user, not per connection: online while any device is
+  connected, offline after the last one closes.
+- Statuses currently emitted are `online` and `offline`. Idle/dnd inputs are not
+  part of gateway v1; the values remain open for future additions.
+- After `READY`, the gateway sends an online `presence.update` for each currently
+  online member. Missing members are implicitly offline.
+- Presence is nest-scoped, consumes sequence numbers, is replayable, and is
+  advisory only. Never use it for authorization.
+
+Room, channel, message, reaction, typing, member, role, and voice dispatches are
+not emitted yet. The hub exposes `Publish` and `PublishToUser` for the chunks
+that add them.
+
+## Close codes
+
+| Code | Meaning |
+|---|---|
+| `1000` | Normal closure |
+| `1003` | Binary frame (text only) |
+| `1009` | Payload too large |
+| `1011` | Internal error |
+| `4000` | Invalid payload, unknown opcode, voice unavailable |
+| `4001` | Unsupported gateway version |
+| `4002` | Missing, invalid, expired, or revoked token at `IDENTIFY` |
+| `4003` | Authenticated but forbidden/banned |
+| `4004` | `IDENTIFY` timeout |
+| `4008` | Heartbeat timeout |
+| `4009` | Client heartbeat rate limit or send-queue backpressure |
+| `4010` | Live session revoked |
+| `4011` | Gateway shutting down |
+
+Close reasons are short diagnostics, never stable API.
+
+## Configuration
+
+```toml
+[gateway]
+heartbeat_interval = "30s"   # >= 1s
+heartbeat_timeout = "10s"    # >= 1s, <= heartbeat_interval
+identify_timeout = "10s"     # <= 10s
+resume_window = "5m"         # >= 5m
+max_payload_bytes = 1048576  # 1024..16777216
+connection_rate_per_minute = 60 # 0 disables
+```
+
+Environment equivalents:
+
+```text
+HUGINN_GATEWAY_HEARTBEAT_INTERVAL
+HUGINN_GATEWAY_HEARTBEAT_TIMEOUT
+HUGINN_GATEWAY_IDENTIFY_TIMEOUT
+HUGINN_GATEWAY_RESUME_WINDOW
+HUGINN_GATEWAY_MAX_PAYLOAD_BYTES
+HUGINN_GATEWAY_CONNECTION_RATE_PER_MINUTE
+```
+
+## Limits and security
+
+- One connection carries one authenticated user.
+- Handshakes are limited per direct source address (`429 rate_limited`,
+  `Retry-After`); behind a proxy all clients share the proxy's bucket.
+- The per-session outbound queue is bounded; a client that does not read is
+  closed with `4009`.
+- Write deadlines bound stalled peers.
+- Tokens and resume tokens are never logged. Only session IDs, request IDs, and
+  event names appear in gateway diagnostics.
+- Authorization is still enforced on REST. N05 must authorize channel-scoped
+  events at enqueue and replay time; N04 only publishes nest-scoped presence.
+- Origin checking is currently permissive because the desktop client is not a
+  browser. A web client deployment must add an origin allowlist at the proxy or
+  in the WebSocket adapter.
+- Compression is disabled by default.
+
+## Shutdown
+
+`Hub.Shutdown` closes every session with `4011`, waits for handlers, and is
+called on SIGTERM and again after the HTTP listener returns, before SQLite
+closes.

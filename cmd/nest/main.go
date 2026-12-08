@@ -33,6 +33,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/config"
 	"github.com/huginn/huginn-nest/internal/domain"
+	"github.com/huginn/huginn-nest/internal/gateway"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
 	"github.com/huginn/huginn-nest/internal/nestkey"
@@ -162,6 +163,21 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Info("default community created")
 	}
 
+	gatewayHub, err := gateway.New(gateway.Config{
+		Version:           version.GatewayVersion,
+		HeartbeatInterval: cfg.Gateway.HeartbeatInterval.Std(),
+		HeartbeatTimeout:  cfg.Gateway.HeartbeatTimeout.Std(),
+		IdentifyTimeout:   cfg.Gateway.IdentifyTimeout.Std(),
+		ResumeWindow:      cfg.Gateway.ResumeWindow.Std(),
+		MaxPayloadBytes:   cfg.Gateway.MaxPayloadBytes,
+		Auth:              authService,
+		Logger:            logger,
+	})
+	if err != nil {
+		logger.Error("gateway initialization failed", "error", err)
+		return 1
+	}
+
 	app := nesthttp.New(nesthttp.Options{
 		NestID:      nest.ID,
 		Name:        nest.Name,
@@ -174,6 +190,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Users:       st,
 		Auth:        authService,
 		Community:   community,
+		Gateway:     gatewayHub,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),
@@ -191,6 +208,15 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Info("shutdown requested")
 	}()
 
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.Std())
+		defer cancel()
+		if err := gatewayHub.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("gateway shutdown failed", "error", err)
+		}
+	}()
+
 	logger.Info("nest starting",
 		"addr", ln.Addr().String(),
 		"env", cfg.Env,
@@ -204,6 +230,12 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		ShutdownTimeout:       cfg.ShutdownTimeout.Std(),
 		DisableStartupMessage: true,
 	})
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.Std())
+	if shutdownErr := gatewayHub.Shutdown(shutdownCtx); shutdownErr != nil {
+		logger.Warn("gateway shutdown failed", "error", shutdownErr)
+	}
+	cancel()
+
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with error", "error", err)
 		return 1

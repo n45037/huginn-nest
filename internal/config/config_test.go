@@ -73,6 +73,24 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Auth.ChallengeTTL.Std() != time.Minute {
 		t.Errorf("auth.challenge_ttl = %s", cfg.Auth.ChallengeTTL.Std())
 	}
+	if cfg.Gateway.HeartbeatInterval.Std() != 30*time.Second {
+		t.Errorf("gateway.heartbeat_interval = %s", cfg.Gateway.HeartbeatInterval.Std())
+	}
+	if cfg.Gateway.HeartbeatTimeout.Std() != 10*time.Second {
+		t.Errorf("gateway.heartbeat_timeout = %s", cfg.Gateway.HeartbeatTimeout.Std())
+	}
+	if cfg.Gateway.IdentifyTimeout.Std() != 10*time.Second {
+		t.Errorf("gateway.identify_timeout = %s", cfg.Gateway.IdentifyTimeout.Std())
+	}
+	if cfg.Gateway.ResumeWindow.Std() != 5*time.Minute {
+		t.Errorf("gateway.resume_window = %s", cfg.Gateway.ResumeWindow.Std())
+	}
+	if cfg.Gateway.MaxPayloadBytes != 1<<20 {
+		t.Errorf("gateway.max_payload_bytes = %d", cfg.Gateway.MaxPayloadBytes)
+	}
+	if cfg.Gateway.ConnectionRatePerMinute != 60 {
+		t.Errorf("gateway.connection_rate_per_minute = %d", cfg.Gateway.ConnectionRatePerMinute)
+	}
 }
 
 func TestLoadFileAndEnvOverride(t *testing.T) {
@@ -96,6 +114,14 @@ refresh_token_ttl = "48h"
 challenge_ttl = "30s"
 rate_limit_per_minute = 10
 registration_limit_per_hour = 5
+
+[gateway]
+heartbeat_interval = "20s"
+heartbeat_timeout = "8s"
+identify_timeout = "5s"
+resume_window = "6m"
+max_payload_bytes = 2097152
+connection_rate_per_minute = 12
 `)
 	t.Setenv("HUGINN_PORT", "9100")
 	t.Setenv("HUGINN_NAME", "Env Nest")
@@ -103,6 +129,8 @@ registration_limit_per_hour = 5
 	t.Setenv("HUGINN_PUBLIC_URL", "https://nest.example.test/")
 	t.Setenv("HUGINN_AUTH_REGISTRATION", "open")
 	t.Setenv("HUGINN_AUTH_ACCESS_TOKEN_TTL", "10m")
+	t.Setenv("HUGINN_GATEWAY_HEARTBEAT_INTERVAL", "25s")
+	t.Setenv("HUGINN_GATEWAY_CONNECTION_RATE_PER_MINUTE", "15")
 
 	cfg, err := Load(path)
 	if err != nil {
@@ -148,6 +176,21 @@ registration_limit_per_hour = 5
 	}
 	if cfg.Auth.RateLimitPerMinute != 10 || cfg.Auth.RegistrationLimitPerHour != 5 {
 		t.Errorf("auth rate limits = %d/%d, want file values", cfg.Auth.RateLimitPerMinute, cfg.Auth.RegistrationLimitPerHour)
+	}
+	if cfg.Gateway.HeartbeatInterval.Std() != 25*time.Second {
+		t.Errorf("gateway.heartbeat_interval = %s, want env override", cfg.Gateway.HeartbeatInterval.Std())
+	}
+	if cfg.Gateway.HeartbeatTimeout.Std() != 8*time.Second {
+		t.Errorf("gateway.heartbeat_timeout = %s, want file value", cfg.Gateway.HeartbeatTimeout.Std())
+	}
+	if cfg.Gateway.ResumeWindow.Std() != 6*time.Minute {
+		t.Errorf("gateway.resume_window = %s, want file value", cfg.Gateway.ResumeWindow.Std())
+	}
+	if cfg.Gateway.MaxPayloadBytes != 2097152 {
+		t.Errorf("gateway.max_payload_bytes = %d, want file value", cfg.Gateway.MaxPayloadBytes)
+	}
+	if cfg.Gateway.ConnectionRatePerMinute != 15 {
+		t.Errorf("gateway.connection_rate_per_minute = %d, want env override", cfg.Gateway.ConnectionRatePerMinute)
 	}
 }
 
@@ -255,6 +298,36 @@ func TestValidate(t *testing.T) {
 			name:   "negative rate limit",
 			mutate: func(c *Config) { c.Auth.RateLimitPerMinute = -1 },
 			want:   "rate_limit_per_minute",
+		},
+		{
+			name:   "gateway heartbeat too fast",
+			mutate: func(c *Config) { c.Gateway.HeartbeatInterval = Duration(500 * time.Millisecond) },
+			want:   "gateway.heartbeat_interval",
+		},
+		{
+			name:   "gateway timeout above interval",
+			mutate: func(c *Config) { c.Gateway.HeartbeatTimeout = Duration(time.Minute) },
+			want:   "gateway.heartbeat_timeout",
+		},
+		{
+			name:   "gateway resume window too short",
+			mutate: func(c *Config) { c.Gateway.ResumeWindow = Duration(time.Minute) },
+			want:   "gateway.resume_window",
+		},
+		{
+			name:   "gateway identify timeout too long",
+			mutate: func(c *Config) { c.Gateway.IdentifyTimeout = Duration(11 * time.Second) },
+			want:   "gateway.identify_timeout",
+		},
+		{
+			name:   "gateway payload too small",
+			mutate: func(c *Config) { c.Gateway.MaxPayloadBytes = 1 },
+			want:   "gateway.max_payload_bytes",
+		},
+		{
+			name:   "gateway negative connection rate",
+			mutate: func(c *Config) { c.Gateway.ConnectionRatePerMinute = -1 },
+			want:   "gateway.connection_rate_per_minute",
 		},
 		{
 			name:   "non-positive shutdown timeout",

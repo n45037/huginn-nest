@@ -173,6 +173,10 @@ Requirements:
   peer address, so behind a proxy all clients share the proxy's bucket; size
   `rate_limit_per_minute` accordingly and do not blindly trust forwarded
   headers.
+- Gateway: `[gateway]` controls heartbeat interval/timeout, identify timeout,
+  resume window, and frame size. The reverse proxy must forward WebSocket
+  upgrades on `/gateway/v1`; sessions are closed with `4011` on SIGTERM. See
+  `docs/gateway.md`.
 
 ## Production checklist
 

@@ -438,6 +438,27 @@ func (s *Service) Logout(ctx context.Context, refreshToken, source, requestID st
 	return nil
 }
 
+// CheckSession validates that an authenticated gateway session is still
+// allowed to receive events. It deliberately ignores access-token expiry: a
+// live gateway session stays open until the token is revoked or the user is
+// banned.
+func (s *Service) CheckSession(ctx context.Context, userID, familyID string) (Principal, error) {
+	if userID == "" || familyID == "" {
+		return Principal{}, ErrUnauthorized
+	}
+	user, err := s.store.AuthPrincipal(ctx, userID, familyID, s.now().UTC().Truncate(time.Millisecond))
+	switch {
+	case errors.Is(err, store.ErrTokenRevoked):
+		return Principal{}, ErrTokenRevoked
+	case errors.Is(err, store.ErrBanned):
+		return Principal{}, ErrForbidden
+	case err != nil:
+		return Principal{}, withCause(ErrInternal, err)
+	default:
+		return Principal{User: user, FamilyID: familyID}, nil
+	}
+}
+
 func (s *Service) issueSession(ctx context.Context, user store.User) (TokenPair, error) {
 	now := s.now().UTC().Truncate(time.Millisecond)
 	familyID, err := id.New("fam")
