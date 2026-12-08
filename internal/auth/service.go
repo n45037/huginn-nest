@@ -344,12 +344,10 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput, source, request
 func (s *Service) Authenticate(ctx context.Context, authorization, requestID string) (Principal, error) {
 	raw, err := bearerToken(authorization)
 	if err != nil {
-		s.audit(ctx, requestID, "authorize", "failure", "", "missing_bearer")
 		return Principal{}, ErrUnauthorized
 	}
 	claims, err := parseAccessToken(s.key, raw, s.nestID, s.now().UTC().Truncate(time.Millisecond))
 	if err != nil {
-		s.audit(ctx, requestID, "authorize", "failure", "", errorCode(err))
 		return Principal{}, err
 	}
 
@@ -642,12 +640,4 @@ func mapStoreError(err error) error {
 	default:
 		return withCause(ErrInternal, err)
 	}
-}
-
-func errorCode(err error) string {
-	var target *Error
-	if errors.As(err, &target) {
-		return target.Code
-	}
-	return "internal"
 }

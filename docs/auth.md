@@ -190,12 +190,14 @@ accordingly. Do not trust arbitrary `X-Forwarded-For` headers.
 
 `auth_audit` records event, outcome, optional user ID, request ID, an internal
 detail token, and a timestamp. Events include challenge, register, verify,
-refresh (including reuse), logout, authorize failures, and rate-limit
-rejections.
+refresh (including reuse), logout, revoked-family and banned authorization
+failures, and rate-limit rejections. Missing, malformed, or expired bearer
+tokens are rejected without a database write so unauthenticated spam cannot
+grow the audit table.
 
 Audit rows never contain access tokens, refresh tokens, private keys,
 signatures, challenge values, invite codes, message contents, or IP addresses.
-The table is internal in N02; no admin API exposes it yet.
+The table is internal in N02; no admin API or retention policy exists yet.
 
 ## Recovery
 

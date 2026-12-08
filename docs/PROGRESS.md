@@ -22,7 +22,8 @@ Updated: 2026-12-08 by OpenCode (N02 identity and auth)
   - Dedicated EdDSA JWT access tokens signed by `data/auth_ed25519.key`, opaque SHA-256-hashed refresh tokens, family rotation, reuse detection, and `Cache-Control: no-store`.
   - Refresh rotation, idempotent logout, bearer middleware, `GET /api/v1/users/@me`, banned-user rejection.
   - Fixed-window rate limits for challenge, verify, register, refresh, and logout, keyed by source and (for challenge/verify/register) public key.
-  - `auth_audit` events for challenge, register, verify, refresh/reuse, logout, authorize failures, and rate-limit rejections. No credentials, signatures, challenges, or IP addresses are stored.
+  - `auth_audit` events for challenge, register, verify, refresh/reuse, logout, revoked-family/banned authorization failures, and rate-limit rejections. Missing/malformed/expired bearer tokens are rejected without an audit write. No credentials, signatures, challenges, or IP addresses are stored.
+  - Audit retention/pruning is not implemented yet; the table grows with meaningful auth events only.
   - Config: `public_url` and `[auth]` settings, TOML + `HUGINN_*` overrides, validation. Example config and env files updated.
   - Docs: new `docs/auth.md`; updated architecture, security, deployment, README, PLAN, and this hand-off.
 - **What is stubbed/broken:**
