@@ -1,6 +1,6 @@
 # N05 — Text messaging
 
-Status: in progress
+Status: complete
 Goal: add the message schema, ULID IDs, channel message REST API, cursor
 pagination, nonce idempotency, slowmode, edits/deletes, mention parsing, embeds,
 and `message.*` gateway dispatches.
@@ -53,7 +53,7 @@ operations in `spec/openapi/nest.v1.yaml`.
   - Keep the current nest-scoped `Publish` behavior; all authenticated members have `VIEW_CHANNEL` under the stub. N07 must replace it with channel audience filtering at enqueue and replay.
   - Tests: event payload equality, delete payload, sequence advancement, closed-hub behavior.
 
-- [ ] **Task 5 — Docs and hand-off.**
+- [x] **Task 5 — Docs and hand-off.**
   - Add `docs/messages.md`; update architecture, permissions/auth notes, README, PLAN, and PROGRESS.
   - Record the read-state, typing-trigger, attachment, and role-mention gaps.
   - Run `make check`, `go test -race ./...`, `make spec-check`, Docker build/start, and a real-binary smoke test.
@@ -82,7 +82,11 @@ git diff --check
 
 Results on 2026-12-08:
 
-- Pending final run.
+- `make check`: green.
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- Docker image built and started healthy.
+- Real-binary smoke test: register → room/channel → send → list → edit → delete.
 
 ## Stop rule
 

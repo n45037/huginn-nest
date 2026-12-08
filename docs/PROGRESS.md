@@ -1,104 +1,121 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-08 by OpenCode (N04 gateway)
+Updated: 2026-12-08 by OpenCode (N05 text messaging)
 
 ## Hand-off
 
-- **Last session:** 2026-12-08 — completed N04 end to end.
-- **Current chunk:** N04 — Gateway. **Status: complete.** Do not start N05 until a new session is instructed.
-- **Next chunk:** N05 — Text messaging. Its file `plans/05-text-messaging.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test registered a user, opened `/gateway/v1`, read HELLO/READY, and received the first `presence.update` dispatch.
+- **Last session:** 2026-12-08 — completed N05 end to end.
+- **Current chunk:** N05 — Text messaging. **Status: complete.** Do not start N06 until a new session is instructed.
+- **Next chunk:** N06 — Invites and members. Its file `plans/06-invites-members.md` is not materialized yet; materialize it from the master plan before coding.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test registered a user, created a room/channel, sent/listed/edited/deleted a message, and returned the expected empty attachment/reaction arrays.
 - **What works:**
-  - All N02/N03 behavior remains: pinned `1.0.0-rc.1` snapshot, normative meta endpoints, auth, owner/permission stub, rooms/channels, pagination, and default bootstrap.
-  - `internal/gateway`: Hub, Session, per-user streams, sequences, bounded replay buffers, resume tokens, presence, connection limits, and graceful shutdown.
-  - `/gateway/v1` WebSocket route via `github.com/gofiber/contrib/v3/websocket`, with a working panic recover handler.
-  - HELLO advertises version `1`, heartbeat interval/timeout, 1 MiB payload, resume window, and server time.
-  - IDENTIFY validates the REST access token, version, and optional resume token. Failures close with `4001` (version), `4002` (token), `4003` (forbidden/banned), or `4000` (malformed/unknown op).
-  - READY returns gateway version, opaque session ID, `resumed`, fresh single-use resume token and expiry, heartbeat policy, `last_seq`, and the user summary.
-  - Heartbeats: server `HEARTBEAT{seq}` every interval; client `HEARTBEAT{ack_seq}` updates the resume point, is limited to once per second (`4009`), ignores regressions, and missing acks close `4008`.
-  - Live session checks each heartbeat: revoked token family -> `4010`, banned user -> `4003`, internal failure -> `1011`. Access-token expiry alone does not close a live session.
-  - Dispatch: per-user sequences start at 1, strictly increase, and are replayed with original `seq`. Unknown event types remain forward-compatible by design.
-  - Resume tokens are random, single-use, bound to user/session, hashed in memory, and expire with the advertised window. `READY.resumed=false` means refetch through REST; no partial replay.
-  - Presence: `presence.update` online/offline per user, online snapshots after READY, multi-device aggregation, and replayable sequence numbers.
-  - Backpressure: bounded outbound queue, write deadlines, and `4009` close for clients that stop reading.
-  - Shutdown closes every gateway session with `4011` and waits before SQLite closes.
-  - Connection handshakes are rate-limited per direct source with `429 rate_limited` and `Retry-After`.
-  - Config: `[gateway]` settings with `HUGINN_GATEWAY_*` overrides; example TOML/env updated.
-  - Tests: gateway unit/integration tests with a real WebSocket client, Fiber listener + real auth route test, config validation, and auth `CheckSession` coverage.
-  - Docs: new `docs/gateway.md`; updated architecture, auth, security, deployment, README, and PLAN.
+  - All N01–N04 behavior remains: pinned `1.0.0-rc.1` snapshot, meta/auth/rooms/channels, gateway lifecycle/resume/presence.
+  - Migration `0004_messages`: `messages` and `message_mentions`, unique `(author_id, nonce)`, channel/author foreign keys, soft `reply_to`, embeds JSON, millisecond timestamps, and channel ordering index.
+  - `internal/store`: create/get/update/delete messages, nonce lookup, last-author send time, paged `newest`/`before`/`after`/`around`, author hydration, and batched mention hydration.
+  - `internal/domain`: message validation, embed validation, nonce replay/conflict, slowmode, reply soft references, mention parsing, and author-or-manage edit/delete checks.
+  - REST endpoints:
+    - `GET/POST /api/v1/channels/{channel_id}/messages`
+    - `GET/PATCH/DELETE /api/v1/channels/{channel_id}/messages/{message_id}`
+  - Message JSON matches the pinned schema: `msg_` ULID, full author summary, `embeds`, empty `attachments`/`reactions`, mention summaries, `reply_to`, `mention_everyone`, exact millisecond timestamps, and null `edited_at`.
+  - Nonce idempotency: same content returns the original with `200`; a conflicting reuse returns `409 nonce_conflict` with `details.message_id`.
+  - Slowmode returns `429 rate_limited` with `Retry-After` and `details.retry_after`.
+  - A process-local message send limit of 120 per member per minute returns the same `429` shape.
+  - Embeds: up to 10, HTTPS-only URLs, type/length checks, gif required fields, no fetching/proxying.
+  - Mentions: `@username` resolves to embedded `UserSummary` snapshots; unknown names stay plain text; `@everyone` is honored only with `MENTION_EVERYONE` (owner under the stub).
+  - Pagination: opaque channel-bound cursors, at most one selector, `limit` 1–100, oldest-to-newest items, `prev` older/`next` newer, invalid/cross-channel/evicted cursors produce `400 invalid_cursor`.
+  - Edits set `edited_at` even for no-ops; attachments are immutable; empty content is allowed only when embeds remain.
+  - Delete is idempotent for a visible channel; author or `MANAGE_MESSAGES` only.
+  - Gateway dispatches: `message.create`, `message.update` with the exact REST `Message`, and `message.delete` with `{channel_id,message_id}`. Idempotent replays and absent deletes publish nothing.
+  - Permission stub baseline updated to `VIEW_CHANNEL | SEND_MESSAGES` for non-owner members.
+  - Tests: store CRUD/pagination/cascades, domain validation/idempotency/mentions/embeds, HTTP CRUD/permissions/pagination/slowmode, gateway event payload integration, and auth/gateway regressions.
+  - Docs: new `docs/messages.md`; updated architecture, gateway, security, README, PLAN, and this hand-off.
 - **What is stubbed/broken:**
-  - Sequence numbers and resume state are in memory. A process restart loses them; every client gets `READY.resumed=false` and must refetch. The protocol says sequences never reset; persistence is a recorded gap, not solved in N04.
-  - Only `presence.update` is dispatched. Room/channel REST mutations from N03 still publish nothing; message/reaction/typing/member/role/voice events are later chunks.
-  - `VOICE_SIGNAL` is rejected with `4000` because media is disabled until N10/N11.
-  - Origin checking is permissive (desktop client, no browser origin). A web deployment needs an allowlist at the proxy or adapter.
-  - Gateway connection limiting is process-local and keyed on the direct peer address; behind a proxy all clients share the proxy bucket.
-  - No per-user device/session cap and no gateway metrics.
-  - Live revocation is detected on the next heartbeat (up to `heartbeat_interval` delay), not instantly.
-  - Presence only emits `online`/`offline`; gateway v1 has no client presence input for idle/dnd. Unknown statuses remain forward-compatible.
-  - Resume buffers are capped at 1024 events per user and trimmed by the resume window. A slow/old resume is refused rather than partially replayed.
-  - `Hub.Publish`/`PublishToUser` do not authorize recipients beyond nest scope. N05 must add `VIEW_CHANNEL` filtering at enqueue and replay time.
-  - No compression; no gateway request/token logging (by design).
-  - CI runs `48144469377` and `48154773245` passed on `main` for the N04 pushes (`make check` on Ubuntu with Go 1.27.x).
-- **Next task:** materialize `plans/05-text-messaging.md`, then start N05 task 1. N05 owns message schema, ULIDs, pagination (before/after/around), send/edit/delete, mentions, read states, unread counts, and `MESSAGE_*`/typing dispatches. Reuse the gateway hub; add audience authorization before publishing.
+  - Read states and unread counts are **not implemented**: the pinned protocol has no REST or gateway surface for them. No endpoint or field was invented. They remain a contract gap.
+  - Typing is not emitted: `typing.start` has a dispatch schema but no client opcode or REST trigger in v1.
+  - Attachments and reactions are N08. Responses use empty arrays; non-empty `attachment_ids` return `400 invalid_request`. Message delete cascades only mentions today.
+  - Role mentions and role mentionability are N07. No role mention payload exists yet.
+  - Message events are published nest-wide because the permission stub grants every member `VIEW_CHANNEL`. N07 must add channel audience filtering at enqueue and replay.
+  - No FTS/search surface exists in the pinned contract.
+  - Nonce rows are retained forever, exceeding the protocol’s 24-hour minimum. A future cleanup can prune them after the idempotency window.
+  - Message send limiting is process-local and hardcoded at 120/min; no config or shared store.
+  - Pagination cursors do not expire. An evicted cursor returns `invalid_cursor`.
+  - `around` uses a half-before/half-after heuristic and may shift the split when one side is short.
+  - Channel/room deletion does not emit per-message delete events (protocol says the channel/room event covers it), but those channel/room events are not emitted yet either.
+  - Gateway sequences/resume remain in-memory; a restart rejects resume and resets streams.
+  - CI has not been re-run for the N05 push at the time this note was written.
+- **Next task:** materialize `plans/06-invites-members.md`, then start N06 task 1. N06 owns invite codes, expiry/uses, join/leave flows, member list, basic owner/member roles, and the invite gate deferred from N02.
 - **Traps:**
-  - `github.com/gofiber/fiber/v3/middleware/recover` shadows the builtin `recover`; it is imported as `fiberrecover` in `internal/http`. Do not rename it back.
-  - Contrib WebSocket `RecoverHandler` is a deferred function that must call `recover()` itself. A handler that logs unconditionally logs on every normal close.
-  - Network deadlines must use real `time.Now()`, not the injected hub clock. Tests use a fixed protocol clock; using it for `SetReadDeadline` expires the deadline immediately.
-  - READY and replay are enqueued under the hub lock before the session joins the live stream. This preserves READY-before-DISPATCH and prevents live events from overtaking replay. Do not add the session earlier.
-  - Presence events consume sequence numbers. Tests must not assume the first dispatch after READY is an application event.
-  - Resume tokens are single-use and their stored `LastAck` is refreshed when the old session is removed. If a resume arrives before the old connection is reaped, duplicates are possible (at-least-once); clients dedupe by `seq`.
-  - `Session.Close` is first-call-wins. Shutdown sends `4011` only if the session has not already been closed for another reason.
-  - The client heartbeat rate limit uses the injected clock in tests and `time.Now` in production via the hub clock. Keep that distinction in mind when adding gateway tests.
-  - The gateway route checks for an upgrade before rate limiting and returns `400 invalid_request` for plain HTTP, not 426.
-  - `Hub.Publish` validates event names and marshals payloads; it is nest-scoped. N05 needs channel-scoped authorization and must filter replay too.
-  - A user stream is retained in memory after disconnect so resume can work; the event buffer is trimmed, the stream/map entry is not. This is bounded by users in one nest but is not evicted.
-  - `READY.session_id` (prefix `gws_`) is diagnostic only; resume uses the separate opaque token.
-  - `VOICE_SIGNAL` is recognized but rejected; do not add media behavior before N10.
-  - `go.mod` now depends on `github.com/gofiber/contrib/v3/websocket` and `github.com/fasthttp/websocket`. Fiber v3's old README path `fiber/v3/middleware/websocket` does not exist.
-  - Gateway handlers close sessions explicitly; contrib leaves a normally returned socket open by design.
-  - `Hub.Shutdown` is called from a SIGTERM goroutine and again after `app.Listener` returns. It must stay before `st.Close()`.
-  - The real-binary smoke test is not committed; use a temporary client or the gateway tests.
+  - SQLite message pagination compares protocol timestamp **strings**, not `time.Time`. Always bind `protocol.FormatTimestamp(cursor.CreatedAt)`; binding a Go time gives lexicographic mismatches.
+  - `Store.ListMessages` passes `limit+1` and callers trim; `HasOlder`/`HasNewer` must reflect the extra row. Do not move trimming into `queryMessages` without adjusting both flags.
+  - `CreateMessage` uses `ON CONFLICT(author_id, nonce) DO NOTHING`; zero rows affected means `ErrNonceExists`. The domain then re-fetches and compares content.
+  - Nonce replay equality includes channel, content, raw normalized embeds, and `reply_to`. A replay in another channel is a conflict.
+  - Slowmode is checked after nonce replay and before mention parsing; a replay never consumes slowmode.
+  - Whitespace-only content is valid only when at least one embed exists.
+  - Message embeds are raw JSON arrays. Always normalize nil to `[]`; never emit null.
+  - `messageUpdateRequest` uses `optionalEmbeds` to distinguish absent, `[]`, and invalid `null`. A plain slice cannot tell absent from empty.
+  - `messageJSON` is the single REST/gateway representation. Do not create a second event shape.
+  - Gateway publish happens after commit. Do not publish for an idempotent nonce replay or a delete that removed nothing.
+  - `writeDomainError` sets `Retry-After` from `Error.RetryAfter`; slowmode relies on it.
+  - Message send rate limiting is in `internal/http/ratelimit.go`, keyed by user ID, and runs before body validation. Invalid requests still count.
+  - Mention parsing uses `@username` with a preceding non-username boundary; `@everyone` is reserved even if a user named `everyone` exists.
+  - The non-owner baseline now includes `SEND_MESSAGES`; older N03 docs describe the earlier `VIEW_CHANNEL`-only stub.
+  - The gateway test helper `dialGateway` returns both the connection and parsed READY; callers must not read READY again.
+  - Deletes are idempotent for a visible channel. A message ID that belongs to another channel looks absent; malformed IDs are `400`.
+  - Store message timestamps and cursor comparisons are UTC millisecond strings; keep `protocol` helpers.
+  - `UsersByIDs`/mention `IN` SQL builds placeholders from slice length and carries a `gosec` suppression. Values stay parameterized.
+  - The message limiter and pagination cursors are per-process; restart clears counters and cursors still work while messages exist.
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`
   - `make dev`, `make build`, `make test`, `make lint`
   - `curl -fsS localhost:8080/healthz`, `/readyz`, `/api/v1/nest`, `/.well-known/huginn`
-  - `curl -i localhost:8080/gateway/v1` should return `400 invalid_request` for a non-WebSocket request.
+  - Message endpoints require a bearer token; use the auth flow or HTTP tests.
   - `docker build -t huginn-nest:dev .`
   - `HUGINN_PUBLISH_PORT=8080 docker compose up -d --build`
-  - `git log --oneline` to inspect N01–N04 commits.
+  - `git log --oneline` to inspect N01–N05 commits.
 - **Open questions / protocol gaps:**
-  - Should user gateway sequences and resume state persist across process restarts? The protocol says sequences never reset; current implementation resets and signals `resumed=false`. Decide before message history matters in N05.
-  - Should N03 room/channel REST mutations publish `room.*`/`channel.*` dispatches in N05 or a follow-up?
-  - What is the operator policy for browser origin allowlists and trusted proxies on the gateway?
-  - How should idle/dnd presence be supplied? v1 has no client presence opcode; a future REST or gateway input is needed.
-  - Should there be a per-user maximum device/session count?
-  - How often should live revocation be checked? Current: every heartbeat (default 30s).
-  - Should resume history be larger than 1024 events or byte-capped?
-  - Persisting connection/rate-limit state across restarts and multiple instances is future work.
-  - Remaining from earlier chunks: invite redemption N06, full permissions N07, attachments N08, retention N09, voice N10, video N11, Lua N12, proxy client-address config, audit retention, and distributed rate limits.
+  - Read-state/unread contract is missing. Decide the protocol surface before implementing UI unread badges.
+  - Typing trigger is missing. A REST or gateway client input must be defined in `huginn-protocol` before the server emits `typing.start`.
+  - Should message events be channel-filtered before N07, or wait for the real permission resolver?
+  - How should invite/member chunks handle the first-owner transfer and member removal?
+  - Should nonce rows be pruned after 24h? Need a cleanup worker or retention policy.
+  - Should the 120/min message limit be configurable? The protocol only defines slowmode.
+  - Cursor expiry and `around` split policy are implementation-defined today.
+  - FTS/search is not in the pinned REST surface.
+  - Remaining earlier gaps: invites N06, roles/permissions N07, attachments/reactions N08, retention N09, voice N10, video N11, Lua N12, gateway sequence persistence, trusted proxy config, audit retention.
 
 ## Current state
 
 | Item | State |
 |---|---|
-| Git repository | initialized; `origin/main` synced through N04 |
+| Git repository | initialized; `origin/main` synced through N05 |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
-| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels` |
+| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages` |
 | Protocol snapshot | `1.0.0-rc.1`, manifest verified |
 | Meta endpoints | normative well-known, nest info, health, readiness |
 | Auth | challenge/register/verify/refresh/logout, bearer, rate limits, audit |
-| Owner + permissions | first user owner; N03 stub resolver |
+| Owner + permissions | first user owner; stub now `VIEW_CHANNEL | SEND_MESSAGES` for members |
 | Rooms and channels | CRUD, ordering, cursor pagination, default bootstrap |
 | Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence |
+| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, before/after/around, gateway events |
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N04 run passed on `main` |
-| Completed chunks | N01, N02, N03, N04 |
-| Next chunk file | `plans/05-text-messaging.md` not materialized |
+| CI | workflow present; re-run pending for N05 |
+| Completed chunks | N01, N02, N03, N04, N05 |
+| Next chunk file | `plans/06-invites-members.md` not materialized |
 
 ## Session log
+
+### 2026-12-08 — N05 text messaging
+- Added migration `0004_messages` and message/mention store operations with channel-ordered pagination.
+- Added message domain validation, nonce replay/conflict, slowmode, embeds, mention parsing, and author/manage edit-delete rules.
+- Added message REST endpoints with channel-scoped cursors, attachment/reaction empty arrays, and a member message-send baseline.
+- Added `message.create`, `message.update`, and `message.delete` gateway dispatches from committed mutations.
+- Added message send rate limiting and `Retry-After` propagation for slowmode.
+- Added store/domain/HTTP/gateway event tests, including a real Fiber + auth WebSocket event flow.
+- Added `docs/messages.md` and updated gateway/security/architecture/README/PLAN docs.
+- Commits: `c9a20b0` messages, plus this docs/hand-off commit.
 
 ### 2026-12-08 — N04 gateway
 - Added the gateway config surface and validation, hub/session lifecycle, version negotiation, and close codes.
@@ -108,7 +125,7 @@ Updated: 2026-12-08 by OpenCode (N04 gateway)
 - Wired the Fiber v3 WebSocket route and process shutdown order.
 - Added gateway config, auth `CheckSession`, unit/integration tests, and a real Fiber + auth route test.
 - Added `docs/gateway.md` and updated architecture, auth, security, deployment, README, and PLAN.
-- Commits: `086d672` gateway implementation, `927acdb` heartbeat shutdown reap, `7c201f2` gateway connection-limit fix, plus this docs/hand-off commit.
+- Commits: `086d672` gateway implementation, `927acdb` heartbeat shutdown reap, `7c201f2` connection-limit fix.
 
 ### 2026-12-08 — N03 rooms and channels
 - Added `0003_rooms_channels`, the single-owner flag, first-user ownership, and earliest-user promotion.
