@@ -28,6 +28,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 
 	"github.com/huginn/huginn-nest/internal/auth"
+	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/version"
 )
 
@@ -60,6 +61,7 @@ type Options struct {
 	Store       Pinger
 	Users       UserCounter
 	Auth        *auth.Service
+	Community   *domain.Community
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -78,6 +80,7 @@ type server struct {
 	store        Pinger
 	users        UserCounter
 	auth         *auth.Service
+	community    *domain.Community
 	readyTimeout time.Duration
 }
 
@@ -111,6 +114,7 @@ func New(opts Options) *fiber.App {
 		store:        opts.Store,
 		users:        opts.Users,
 		auth:         opts.Auth,
+		community:    opts.Community,
 		readyTimeout: readyTimeout,
 	}
 
@@ -151,6 +155,20 @@ func New(opts Options) *fiber.App {
 		app.Post("/api/v1/auth/refresh", noStore, requireJSON, s.authRefresh)
 		app.Post("/api/v1/auth/logout", noStore, requireJSON, s.authLogout)
 		app.Get("/api/v1/users/@me", noStore, s.requireAuth, s.currentUser)
+	}
+
+	if s.auth != nil && s.community != nil {
+		app.Get("/api/v1/nest/rooms", s.requireAuth, s.listRooms)
+		app.Post("/api/v1/nest/rooms", s.requireAuth, requireJSON, s.createRoom)
+		app.Get("/api/v1/nest/rooms/:room_id", s.requireAuth, s.getRoom)
+		app.Patch("/api/v1/nest/rooms/:room_id", s.requireAuth, requireJSON, s.updateRoom)
+		app.Delete("/api/v1/nest/rooms/:room_id", s.requireAuth, s.deleteRoom)
+
+		app.Get("/api/v1/nest/channels", s.requireAuth, s.listChannels)
+		app.Post("/api/v1/nest/channels", s.requireAuth, requireJSON, s.createChannel)
+		app.Get("/api/v1/nest/channels/:channel_id", s.requireAuth, s.getChannel)
+		app.Patch("/api/v1/nest/channels/:channel_id", s.requireAuth, requireJSON, s.updateChannel)
+		app.Delete("/api/v1/nest/channels/:channel_id", s.requireAuth, s.deleteChannel)
 	}
 
 	return app

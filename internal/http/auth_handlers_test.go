@@ -35,6 +35,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/huginn/huginn-nest/internal/auth"
+	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/migrations"
@@ -114,6 +115,8 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		t.Fatalf("GenerateKey: %v", err)
 	}
 
+	community := domain.NewCommunity(st, clock.Now)
+
 	app := New(Options{
 		NestID:       nestID,
 		Name:         "Test Nest",
@@ -125,6 +128,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Store:        st,
 		Users:        st,
 		Auth:         service,
+		Community:    community,
 		ReadyTimeout: time.Second,
 	})
 

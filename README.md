@@ -5,11 +5,12 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N02 identity and auth complete. The binary serves health,
-readiness, nest info, the well-known document, and the v1 auth flow; SQLite, the
-nest identity and auth signing keys, Docker packaging, and CI work. The vendored
-protocol snapshot is pinned at `1.0.0-rc.1`. Rooms, channels, the gateway, and
-messaging land in N03–N05.
+**Status:** N03 rooms and channels complete. The binary serves health,
+readiness, nest info, the well-known document, the v1 auth flow, and room/channel
+CRUD with an owner flag and permission stub. SQLite, the nest identity and auth
+signing keys, default community bootstrap, Docker packaging, and CI work. The
+vendored protocol snapshot is pinned at `1.0.0-rc.1`. The gateway and messaging
+land in N04–N05.
 
 ## Quick start
 
@@ -52,6 +53,10 @@ TOML values.
 | POST | `/api/v1/auth/refresh` | Rotate a refresh token |
 | POST | `/api/v1/auth/logout` | Revoke a refresh token |
 | GET | `/api/v1/users/@me` | Authenticated user profile |
+| GET/POST | `/api/v1/nest/rooms` | List or create rooms |
+| GET/PATCH/DELETE | `/api/v1/nest/rooms/{room_id}` | Read, update, or delete a room |
+| GET/POST | `/api/v1/nest/channels` | List or create channels |
+| GET/PATCH/DELETE | `/api/v1/nest/channels/{channel_id}` | Read, update, or delete a channel |
 
 Later chunks add rooms, channels, gateway, messages, moderation, attachments,
 retention, voice, and video from the pinned protocol spec.
@@ -81,6 +86,8 @@ cmd/nest/           CLI: serve, version
 internal/config/    TOML + HUGINN_* config
 internal/http/      Fiber routes, middleware, handlers
 internal/auth/      Ed25519 challenge, registration, tokens, bearer auth
+internal/domain/    Fiber-free room and channel use cases
+internal/permissions/ v1 permission bits and the owner/member stub
 internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
 internal/nestkey/   Ed25519 key loading for nest identity and auth signing

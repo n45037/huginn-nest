@@ -174,6 +174,7 @@ func TestMigrate(t *testing.T) {
 	for _, table := range []string{
 		"nest_meta", "nest_stats", "schema_migrations",
 		"users", "auth_challenges", "auth_token_families", "refresh_tokens", "auth_audit",
+		"rooms", "channels",
 	} {
 		var name string
 		err := st.db.QueryRowContext(ctx,
@@ -198,6 +199,16 @@ func TestMigrate(t *testing.T) {
 	}
 	if versions != applied {
 		t.Errorf("schema_migrations = %d, want %d", versions, applied)
+	}
+
+	var isOwnerColumns int
+	if err := st.db.QueryRowContext(ctx, `
+		SELECT count(*) FROM pragma_table_info('users') WHERE name = 'is_owner'
+	`).Scan(&isOwnerColumns); err != nil {
+		t.Fatalf("check users.is_owner: %v", err)
+	}
+	if isOwnerColumns != 1 {
+		t.Errorf("users.is_owner columns = %d, want 1", isOwnerColumns)
 	}
 }
 

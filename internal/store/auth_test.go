@@ -195,6 +195,9 @@ func TestRegisterUserIsAtomicWithChallenge(t *testing.T) {
 	if user.ID != userID || user.Username != "ada" {
 		t.Fatalf("user = %+v", user)
 	}
+	if !user.IsOwner {
+		t.Fatal("first user is not the nest owner")
+	}
 
 	// The challenge is gone even though the account now exists.
 	used, err := st.ConsumeAuthChallenge(ctx, challenge, key, nestID, authTestNow)
@@ -446,5 +449,32 @@ func TestCountUsers(t *testing.T) {
 	count, err = st.CountUsers(ctx)
 	if err != nil || count != 1 {
 		t.Fatalf("count = %d, %v", count, err)
+	}
+}
+
+func TestOnlyFirstUserIsOwner(t *testing.T) {
+	st := openMigratedStore(t)
+	ctx := context.Background()
+
+	first := registerTestUser(t, st, testPublicKey("owner-one"), "ownerone")
+	second := registerTestUser(t, st, testPublicKey("owner-two"), "ownertwo")
+
+	if !first.IsOwner {
+		t.Fatal("first user is not the owner")
+	}
+	if second.IsOwner {
+		t.Fatal("second user also has the owner flag")
+	}
+
+	loadedFirst, err := st.UserByID(ctx, first.ID)
+	if err != nil {
+		t.Fatalf("UserByID first: %v", err)
+	}
+	loadedSecond, err := st.UserByID(ctx, second.ID)
+	if err != nil {
+		t.Fatalf("UserByID second: %v", err)
+	}
+	if !loadedFirst.IsOwner || loadedSecond.IsOwner {
+		t.Fatalf("persisted owner flags = %v/%v", loadedFirst.IsOwner, loadedSecond.IsOwner)
 	}
 }

@@ -90,6 +90,11 @@ has no effect in N02.
 Banned accounts cannot register, verify, refresh, or use an access token. They
 receive `403 forbidden`.
 
+The first account created in a nest becomes its owner. The owner flag is stored
+on `users.is_owner` with a single-owner unique index; an upgrade promotes the
+earliest existing account. N03 uses the flag for room/channel management. There
+is no ownership transfer API yet.
+
 ## Tokens
 
 Access tokens are EdDSA JWTs signed by a dedicated key. The wire contract treats

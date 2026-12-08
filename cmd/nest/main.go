@@ -32,6 +32,7 @@ import (
 
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/config"
+	"github.com/huginn/huginn-nest/internal/domain"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
 	"github.com/huginn/huginn-nest/internal/nestkey"
@@ -153,6 +154,14 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		return 1
 	}
 
+	community := domain.NewCommunity(st, nil)
+	if created, err := community.EnsureDefaults(ctx); err != nil {
+		logger.Error("community bootstrap failed", "error", err)
+		return 1
+	} else if created {
+		logger.Info("default community created")
+	}
+
 	app := nesthttp.New(nesthttp.Options{
 		NestID:      nest.ID,
 		Name:        nest.Name,
@@ -164,6 +173,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Store:       st,
 		Users:       st,
 		Auth:        authService,
+		Community:   community,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),

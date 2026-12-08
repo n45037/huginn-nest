@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N02 identity and auth complete
+Status: N03 rooms and channels complete
 Updated: 2026-12-08
 Repository: `huginn-nest`
 
@@ -104,10 +104,10 @@ HTTP request -> middleware (request ID, auth, rate limit) -> handler
 ## 5. Data model
 
 - `nest_meta` — key/value: nest ID, name, created_at, schema version.
-- `users` — id, public_key, display_name, avatar_key, created_at, banned_until.
+- `users` — id, public_key, username, display_name, avatar_key, created_at, banned_until, is_owner.
 - `refresh_tokens` — id, user_id, token_hash, expires_at, revoked_at, rotated_from.
 - `rooms` — id, name, position, created_at.
-- `channels` — id, room_id, type (`text`, `voice`, `video`), name, topic, position, created_at.
+- `channels` — id, room_id, type (`text`, `voice`, `video`), name, topic, position, nsfw, slowmode_seconds, created_at.
 - `messages` — id (ULID), channel_id, author_id, content, embeds (JSON), created_at, edited_at, reply_to (soft reference; missing parent renders as deleted), nonce.
 - `message_mentions` — message_id, user_id.
 - `attachments` — id, message_id, filename, content_type, size, storage_key (ON DELETE CASCADE).
@@ -237,7 +237,7 @@ Video (N11):
 |---|---|---|
 | N01 Foundation and meta | complete | `plans/01-foundation.md` |
 | N02 Identity and auth | complete | `plans/02-identity-auth.md` |
-| N03 Rooms and channels | not started | `plans/03-rooms-channels.md` (not materialized) |
+| N03 Rooms and channels | complete | `plans/03-rooms-channels.md` |
 | N04 Gateway | not started | `plans/04-gateway.md` (not materialized) |
 | N05 Text messaging | not started | `plans/05-text-messaging.md` (not materialized) |
 | N06 Invites and members | not started | `plans/06-invites-members.md` (not materialized) |
@@ -297,7 +297,8 @@ Create ADRs in `docs/adr/` for:
 
 - N01 foundation is complete: Fiber app, SQLite with migrations, meta endpoints, nest identity key, Docker, CI, and docs.
 - N02 identity and auth is complete: the `1.0.0-rc.1` snapshot is vendored, the normative meta responses are served, and challenge/registration/verify/refresh/logout, bearer authentication, rate limits, and auth audit work.
-- Git repository is initialized and `origin/main` is synced through N02.
+- N03 rooms and channels is complete: first-user ownership, the permission stub, room/channel CRUD, ordering, cursor pagination, default bootstrap, and HTTP tests.
+- Git repository is initialized and `origin/main` is synced through N03.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` and `plans/02-identity-auth.md` are complete.
-- Start at N03 (rooms and channels): materialize `plans/03-rooms-channels.md` before coding.
+- `plans/01-foundation.md`, `plans/02-identity-auth.md`, and `plans/03-rooms-channels.md` are complete.
+- Start at N04 (gateway): materialize `plans/04-gateway.md` before coding.

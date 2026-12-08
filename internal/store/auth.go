@@ -39,7 +39,7 @@ var (
 )
 
 const userColumns = `u.id, u.public_key, u.username, u.display_name, u.avatar_url,
-	u.created_at, u.updated_at, u.banned_until`
+	u.created_at, u.updated_at, u.banned_until, u.is_owner`
 
 // User is a registered nest account. The public key is never exposed through
 // the REST API.
@@ -52,6 +52,7 @@ type User struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	BannedUntil *time.Time
+	IsOwner     bool
 }
 
 // Banned reports whether the account is banned at now.
@@ -247,10 +248,16 @@ func (s *Store) RegisterUser(ctx context.Context, input NewUser) (User, error) {
 		return User{}, ErrUsernameTaken
 	}
 
+	var userCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&userCount); err != nil {
+		return User{}, fmt.Errorf("count users for owner: %w", err)
+	}
+	isOwner := userCount == 0
+
 	now := protocol.FormatTimestamp(input.Now)
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO users (id, public_key, username, display_name, avatar_url, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO users (id, public_key, username, display_name, avatar_url, created_at, updated_at, is_owner)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		input.ID,
 		input.PublicKey,
@@ -259,6 +266,7 @@ func (s *Store) RegisterUser(ctx context.Context, input NewUser) (User, error) {
 		nullableString(input.AvatarURL),
 		now,
 		now,
+		isOwner,
 	)
 	if err != nil {
 		return User{}, fmt.Errorf("insert user: %w", err)
@@ -276,6 +284,7 @@ func (s *Store) RegisterUser(ctx context.Context, input NewUser) (User, error) {
 		AvatarURL:   input.AvatarURL,
 		CreatedAt:   input.Now.UTC(),
 		UpdatedAt:   input.Now.UTC(),
+		IsOwner:     isOwner,
 	}, nil
 }
 
@@ -357,13 +366,14 @@ func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshToken
 		bannedUntil   sql.NullString
 		createdAt     string
 		updatedAt     string
+		isOwner       int
 		user          User
 	)
 	err = tx.QueryRowContext(ctx, `
 		SELECT rt.id, rt.family_id, rt.user_id, rt.expires_at, rt.revoked_at,
 		       f.revoked_at,
 		       u.id, u.public_key, u.username, u.display_name, u.avatar_url,
-		       u.created_at, u.updated_at, u.banned_until
+		       u.created_at, u.updated_at, u.banned_until, u.is_owner
 		FROM refresh_tokens rt
 		JOIN auth_token_families f ON f.id = rt.family_id
 		JOIN users u ON u.id = rt.user_id
@@ -372,7 +382,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshToken
 		&oldID, &familyID, &userID, &expiresAt, &revokedAt,
 		&familyRevoked,
 		&user.ID, &user.PublicKey, &user.Username, &user.DisplayName, &avatarURL,
-		&createdAt, &updatedAt, &bannedUntil,
+		&createdAt, &updatedAt, &bannedUntil, &isOwner,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return RefreshRotation{}, ErrTokenRevoked
@@ -418,6 +428,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, input RotateRefreshToken
 		}
 		user.BannedUntil = &banned
 	}
+	user.IsOwner = isOwner == 1
 	if user.Banned(input.Now) {
 		return RefreshRotation{}, ErrBanned
 	}
@@ -569,6 +580,7 @@ func scanUser(row rowScanner) (User, error) {
 		bannedUntil sql.NullString
 		createdAt   string
 		updatedAt   string
+		isOwner     int
 	)
 	err := row.Scan(
 		&user.ID,
@@ -579,6 +591,7 @@ func scanUser(row rowScanner) (User, error) {
 		&createdAt,
 		&updatedAt,
 		&bannedUntil,
+		&isOwner,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -587,6 +600,7 @@ func scanUser(row rowScanner) (User, error) {
 		return User{}, fmt.Errorf("scan user: %w", err)
 	}
 	user.AvatarURL = nullableStringValue(avatarURL)
+	user.IsOwner = isOwner == 1
 	user.CreatedAt, err = protocol.ParseTimestamp(createdAt)
 	if err != nil {
 		return User{}, fmt.Errorf("parse user created_at: %w", err)
@@ -612,6 +626,7 @@ func scanUserWithFamily(row rowScanner) (User, error) {
 		bannedUntil   sql.NullString
 		createdAt     string
 		updatedAt     string
+		isOwner       int
 		familyRevoked sql.NullString
 	)
 	err := row.Scan(
@@ -623,6 +638,7 @@ func scanUserWithFamily(row rowScanner) (User, error) {
 		&createdAt,
 		&updatedAt,
 		&bannedUntil,
+		&isOwner,
 		&familyRevoked,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -635,6 +651,7 @@ func scanUserWithFamily(row rowScanner) (User, error) {
 		return User{}, ErrTokenRevoked
 	}
 	user.AvatarURL = nullableStringValue(avatarURL)
+	user.IsOwner = isOwner == 1
 	user.CreatedAt, err = protocol.ParseTimestamp(createdAt)
 	if err != nil {
 		return User{}, fmt.Errorf("parse user created_at: %w", err)

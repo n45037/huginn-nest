@@ -40,6 +40,8 @@ data/attachments/ (later)
 | `internal/config` | TOML + `HUGINN_*` environment configuration, validation |
 | `internal/http` | Fiber app, routes, middleware, handlers |
 | `internal/auth` | Ed25519 challenge, registration, tokens, REST bearer auth, rate limits |
+| `internal/domain` | Fiber-free room and channel validation/use cases |
+| `internal/permissions` | v1 permission bits and the N03 owner/member stub resolver |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
 | `internal/store` | SQLite pool, embedded migrations, store methods |
@@ -49,9 +51,10 @@ data/attachments/ (later)
 | `migrations` | Embedded forward-only SQL |
 | `spec` | Pinned `huginn-protocol` snapshot |
 
-Later chunks fill in `internal/gateway`, `internal/domain`,
-`internal/permissions`, `internal/retention`, `internal/attachments`,
-`internal/media`, and `internal/lua` as described in `docs/PLAN.md`.
+Later chunks fill in `internal/gateway`, `internal/retention`,
+`internal/attachments`, `internal/media`, and `internal/lua` as described in
+`docs/PLAN.md`. `internal/domain` and `internal/permissions` grow with messages,
+members, roles, and moderation.
 
 ## Boundaries
 
@@ -59,8 +62,12 @@ Later chunks fill in `internal/gateway`, `internal/domain`,
 - Domain logic does not import Fiber.
 - Configuration is loaded once in `cmd/nest`; packages do not read the
   environment directly.
-- Permissions will be resolved in one package and applied at the HTTP and
-  gateway boundaries. UI gating is never trusted.
+- Permissions are resolved in `internal/permissions` and applied at the HTTP and
+  gateway boundaries. N03 is a stub: the owner has every bit and other members
+  have `VIEW_CHANNEL`; N07 replaces it with roles and overwrites. UI gating is
+  never trusted.
+- Room/channel handlers are Fiber-free in `internal/domain`; the HTTP layer only
+  binds, authorizes, and renders protocol JSON.
 - The gateway hub will own session state; handlers publish events through it.
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown.
@@ -91,15 +98,24 @@ N01 creates:
 N02 adds:
 
 - `users`: account ID, unique public key, lowercase unique username, display
-  name, optional avatar URL, timestamps, and `banned_until`.
+  name, optional avatar URL, timestamps, `banned_until`, and the single-owner
+  `is_owner` flag.
 - `auth_challenges`: single-use challenges bound to a public key and nest.
 - `auth_token_families` and `refresh_tokens`: rotation chains with SHA-256 token
   hashes and revocation state.
 - `auth_audit`: credential-free authentication event rows.
 
-Later migrations add rooms, channels, messages, mentions, attachments, reactions,
-invites, bans, roles, member roles, read states, the general audit log, settings,
-and the pending attachment deletion queue.
+N03 adds:
+
+- `rooms`: ID, name, position (0–1000), and timestamps.
+- `channels`: ID, room ID, type (`text`, `voice`, `video`), name, optional topic,
+  position, NSFW flag, slowmode seconds, and timestamps.
+- `nest_meta.community_bootstrapped`: one-time marker for the default `Welcome`
+  room and its `general` text and `General` voice channels.
+
+Later migrations add messages, mentions, attachments, reactions, invites, bans,
+roles, member roles, read states, the general audit log, settings, and the
+pending attachment deletion queue.
 
 ## Storage and lifecycle
 
