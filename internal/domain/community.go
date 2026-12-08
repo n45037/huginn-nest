@@ -57,6 +57,7 @@ type CommunityStore interface {
 	NextRoomPosition(ctx context.Context) (int, error)
 
 	ListChannels(ctx context.Context, roomID string, offset, limit int) ([]store.Channel, int64, error)
+	ListAllChannels(ctx context.Context, roomID string) ([]store.Channel, error)
 	GetChannel(ctx context.Context, channelID string) (store.Channel, error)
 	CreateChannel(ctx context.Context, channel store.Channel) (store.Channel, error)
 	UpdateChannel(ctx context.Context, channelID string, patch store.ChannelPatch, now time.Time) (store.Channel, error)
@@ -247,6 +248,21 @@ func (c *Community) ListChannels(ctx context.Context, roomID string, offset, lim
 		return nil, 0, Internal(err)
 	}
 	return channels, total, nil
+}
+
+// ListAllChannels returns every channel, optionally filtered by room, before
+// the caller applies view filtering and pagination.
+func (c *Community) ListAllChannels(ctx context.Context, roomID string) ([]store.Channel, error) {
+	if roomID != "" {
+		if err := validateRoomID(roomID); err != nil {
+			return nil, err
+		}
+	}
+	channels, err := c.store.ListAllChannels(ctx, roomID)
+	if err != nil {
+		return nil, Internal(err)
+	}
+	return channels, nil
 }
 
 // GetChannel returns one channel.

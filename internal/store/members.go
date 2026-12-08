@@ -73,6 +73,20 @@ func (s *Store) ListMembers(ctx context.Context, offset, limit int) ([]Member, i
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("iterate members: %w", err)
 	}
+
+	userIDs := make([]string, 0, len(members))
+	for _, member := range members {
+		userIDs = append(userIDs, member.ID)
+	}
+	roleIDs, err := s.memberRoleIDsForUsers(ctx, userIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range members {
+		if ids := roleIDs[members[i].ID]; len(ids) > 0 {
+			members[i].Roles = ids
+		}
+	}
 	return members, total, nil
 }
 
@@ -83,7 +97,18 @@ func (s *Store) GetMember(ctx context.Context, userID string) (Member, error) {
 		FROM users u
 		WHERE u.id = ?
 	`, userID)
-	return scanMember(row)
+	member, err := scanMember(row)
+	if err != nil {
+		return Member{}, err
+	}
+	roleIDs, err := s.MemberRoleIDs(ctx, userID)
+	if err != nil {
+		return Member{}, err
+	}
+	if len(roleIDs) > 0 {
+		member.Roles = roleIDs
+	}
+	return member, nil
 }
 
 // UpdateMemberNickname sets or clears a member nickname and returns the updated

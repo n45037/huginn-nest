@@ -263,6 +263,44 @@ func (s *Store) ListChannels(ctx context.Context, roomID string, offset, limit i
 	return channels, total, nil
 }
 
+// ListAllChannels returns every channel in the same order as ListChannels,
+// without pagination. The permission layer uses it to filter hidden channels.
+func (s *Store) ListAllChannels(ctx context.Context, roomID string) ([]Channel, error) {
+	query := `
+		SELECT c.id, c.room_id, c.type, c.name, c.topic, c.position,
+		       c.nsfw, c.slowmode_seconds, c.created_at
+		FROM channels c
+		JOIN rooms r ON r.id = c.room_id
+	`
+	args := make([]any, 0, 1)
+	if roomID != "" {
+		query += ` WHERE c.room_id = ?`
+		args = append(args, roomID)
+	}
+	query += ` ORDER BY r.position ASC, c.position ASC, c.id ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list all channels: %w", err)
+	}
+	defer func() {
+		_ = rows.Close()
+	}()
+
+	channels := make([]Channel, 0, 16)
+	for rows.Next() {
+		channel, err := scanChannel(rows)
+		if err != nil {
+			return nil, err
+		}
+		channels = append(channels, channel)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate all channels: %w", err)
+	}
+	return channels, nil
+}
+
 // GetChannel returns one channel.
 func (s *Store) GetChannel(ctx context.Context, channelID string) (Channel, error) {
 	row := s.db.QueryRowContext(ctx, `
