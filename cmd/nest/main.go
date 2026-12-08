@@ -24,11 +24,13 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/huginn/huginn-nest/internal/attachments"
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/config"
 	"github.com/huginn/huginn-nest/internal/domain"
@@ -149,6 +151,14 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		return 1
 	}
 
+	attachmentStorage, err := attachments.NewStorage(filepath.Join(cfg.DataDir, "attachments"))
+	if err != nil {
+		logger.Error("attachment storage unavailable", "error", err)
+		return 1
+	}
+	attachmentService := attachments.NewService(st, attachmentStorage, nil)
+	cleanupWorker := attachments.NewCleanupWorker(st, attachmentStorage, logger)
+
 	authKey, err := nestkey.LoadOrCreate(cfg.AuthKeyPath())
 	if err != nil {
 		logger.Error("auth signing key unavailable", "error", err)
@@ -222,6 +232,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Members:     members,
 		Roles:       roles,
 		Permissions: permResolver,
+		Attachments: attachmentService,
 		Gateway:     gatewayHub,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
@@ -257,6 +268,12 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		"version", version.Version,
 	)
 
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		cleanupWorker.Run(ctx)
+	}()
+
 	err = app.Listener(ln, fiber.ListenConfig{
 		GracefulContext:       ctx,
 		ShutdownTimeout:       cfg.ShutdownTimeout.Std(),
@@ -267,6 +284,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Warn("gateway shutdown failed", "error", shutdownErr)
 	}
 	cancel()
+	<-cleanupDone
 
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with error", "error", err)

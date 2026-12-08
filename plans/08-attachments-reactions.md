@@ -40,7 +40,7 @@ the Attachments/Reactions operations in `spec/openapi/nest.v1.yaml`,
   - Store: attachment create/get/batch-by-message, pending deletion enqueue/due/complete/retry, unattached prune, and channel-delete file queueing.
   - Cleanup worker with interval, per-file retry backoff, explicit shutdown, and tests for success/failure/prune.
 
-- [ ] **Task 2 — Upload and download HTTP.**
+- [x] **Task 2 — Upload and download HTTP.**
   - `POST /api/v1/channels/{channel_id}/attachments` multipart `file` part; `VIEW_CHANNEL` + `SEND_MESSAGES`.
   - Validate exactly one file part, filename traversal/control characters, declared media type allowlist, and the advertised 25 MiB limit.
   - `GET /api/v1/attachments/{attachment_id}` bearer auth, attached-file `VIEW_CHANNEL`, uploader-only unattached download, 404 for hidden/unknown.

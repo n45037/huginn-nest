@@ -34,6 +34,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/huginn/huginn-nest/internal/attachments"
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
@@ -125,6 +126,11 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 	members := domain.NewMembers(st, clock.Now)
 	roles := domain.NewRoles(st, clock.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	permResolver := permissions.NewResolver(st)
+	attachmentStorage, err := attachments.NewStorage(filepath.Join(t.TempDir(), "attachments"))
+	if err != nil {
+		t.Fatalf("NewStorage: %v", err)
+	}
+	attachmentService := attachments.NewService(st, attachmentStorage, clock.Now)
 
 	gatewayHub, err := gateway.New(gateway.Config{
 		Version:           version.GatewayVersion,
@@ -168,6 +174,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Members:      members,
 		Roles:        roles,
 		Permissions:  permResolver,
+		Attachments:  attachmentService,
 		Gateway:      gatewayHub,
 		ReadyTimeout: time.Second,
 	})

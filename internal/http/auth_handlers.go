@@ -91,6 +91,14 @@ func noStore(c fiber.Ctx) error {
 }
 
 func requireJSON(c fiber.Ctx) error {
+	if c.Request().Header.ContentLength() > requestBodyLimit {
+		return writeAPIError(c,
+			fiber.StatusRequestEntityTooLarge,
+			"payload_too_large",
+			"The request body is too large.",
+			map[string]any{"max_bytes": requestBodyLimit},
+		)
+	}
 	mediaType, _, err := mime.ParseMediaType(c.Get(fiber.HeaderContentType))
 	if err != nil || mediaType != "application/json" {
 		return writeAPIError(c,

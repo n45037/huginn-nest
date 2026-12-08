@@ -71,7 +71,7 @@ func errorCode(status int) string {
 
 func errorDetails(status int) any {
 	if status == fiber.StatusRequestEntityTooLarge {
-		return map[string]any{"max_bytes": requestBodyLimit}
+		return map[string]any{"max_bytes": maxAttachmentBytes}
 	}
 	return nil
 }

@@ -29,6 +29,7 @@ import (
 	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 
+	"github.com/huginn/huginn-nest/internal/attachments"
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
@@ -41,6 +42,11 @@ const (
 	APIVersion = version.APIVersion
 	// GatewayVersion is the WebSocket gateway version.
 	GatewayVersion = version.GatewayVersion
+	// maxRequestBodySize is the attachment limit plus multipart overhead.
+	maxRequestBodySize = attachments.MaxBytes + (1 << 20)
+	// uploadRateLimit is the process-local uploads-per-member limit.
+	uploadRateLimit  = 30
+	uploadRatePeriod = time.Minute
 )
 
 // Pinger reports whether the backing store is reachable.
@@ -69,6 +75,7 @@ type Options struct {
 	Members     *domain.Members
 	Roles       *domain.Roles
 	Permissions *permissions.Resolver
+	Attachments *attachments.Service
 	Gateway     *gateway.Hub
 
 	ReadTimeout  time.Duration
@@ -92,8 +99,10 @@ type server struct {
 	members      *domain.Members
 	roles        *domain.Roles
 	permissions  *permissions.Resolver
+	attachments  *attachments.Service
 	gateway      *gateway.Hub
 	messageLimit *fixedWindowLimiter
+	uploadLimit  *fixedWindowLimiter
 	readyTimeout time.Duration
 }
 
@@ -131,8 +140,10 @@ func New(opts Options) *fiber.App {
 		members:      opts.Members,
 		roles:        opts.Roles,
 		permissions:  opts.Permissions,
+		attachments:  opts.Attachments,
 		gateway:      opts.Gateway,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
+		uploadLimit:  newFixedWindowLimiter(uploadRateLimit, uploadRatePeriod),
 		readyTimeout: readyTimeout,
 	}
 
@@ -141,7 +152,7 @@ func New(opts Options) *fiber.App {
 		ReadTimeout:  opts.ReadTimeout,
 		WriteTimeout: opts.WriteTimeout,
 		IdleTimeout:  opts.IdleTimeout,
-		BodyLimit:    1 << 20,
+		BodyLimit:    maxRequestBodySize,
 		ErrorHandler: errorHandler(logger),
 	})
 
@@ -207,6 +218,11 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/nest/roles/:role_id", s.requireAuth, s.getRole)
 		app.Patch("/api/v1/nest/roles/:role_id", s.requireAuth, requireJSON, s.updateRole)
 		app.Delete("/api/v1/nest/roles/:role_id", s.requireAuth, s.deleteRole)
+	}
+
+	if s.auth != nil && s.attachments != nil {
+		app.Post("/api/v1/channels/:channel_id/attachments", s.requireAuth, s.uploadAttachment)
+		app.Get("/api/v1/attachments/:attachment_id", s.requireAuth, s.downloadAttachment)
 	}
 
 	if s.gateway != nil {
