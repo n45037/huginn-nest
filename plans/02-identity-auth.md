@@ -37,7 +37,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Config: `public_url`; `[auth]` registration mode, access/refresh/challenge TTLs, and rate-limit values, with `HUGINN_*` overrides and validation. Update `nest.example.toml` and `.env.example`.
   - Tests: migration idempotence, unique key/username constraints, challenge single-use and expiry, refresh rotation, reuse revoking the family, and audit rows.
 
-- [ ] **Task 3 — Challenge, registration, and verification.**
+- [x] **Task 3 — Challenge, registration, and verification.**
   - `POST /api/v1/auth/challenge`: validate the raw 32-byte base64url public key, issue 32 random bytes with a 60-second TTL, return `nest_id`, `challenge`, `expires_at`.
   - `POST /api/v1/auth/register`: verify the Ed25519 signature over the canonical `HUGINN-AUTH-V1\n<nest_id>\n<challenge>` bytes, atomically consume the challenge and create the account, enforce username rules and uniqueness, honor open/closed registration, and return `201` with a token pair.
   - `POST /api/v1/auth/verify`: verify an existing account's signature, consume the challenge, and return a token pair.

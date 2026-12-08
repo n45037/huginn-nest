@@ -25,12 +25,12 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/config"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
@@ -124,9 +124,32 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		"created_at", nest.CreatedAt.Format(time.RFC3339),
 	)
 
-	keypair, err := nestkey.LoadOrCreate(filepath.Join(cfg.DataDir, "nest_ed25519.key"))
+	keypair, err := nestkey.LoadOrCreate(cfg.NestKeyPath())
 	if err != nil {
 		logger.Error("nest key unavailable", "error", err)
+		return 1
+	}
+
+	authKey, err := nestkey.LoadOrCreate(cfg.AuthKeyPath())
+	if err != nil {
+		logger.Error("auth signing key unavailable", "error", err)
+		return 1
+	}
+
+	authService, err := auth.New(auth.Config{
+		NestID:                   nest.ID,
+		RegistrationOpen:         cfg.Auth.Registration == config.RegistrationOpen,
+		AccessTokenTTL:           cfg.Auth.AccessTokenTTL.Std(),
+		RefreshTokenTTL:          cfg.Auth.RefreshTokenTTL.Std(),
+		ChallengeTTL:             cfg.Auth.ChallengeTTL.Std(),
+		RateLimitPerMinute:       cfg.Auth.RateLimitPerMinute,
+		RegistrationLimitPerHour: cfg.Auth.RegistrationLimitPerHour,
+		Key:                      authKey,
+		Store:                    st,
+		Logger:                   logger,
+	})
+	if err != nil {
+		logger.Error("auth initialization failed", "error", err)
 		return 1
 	}
 
@@ -140,6 +163,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Logger:      logger,
 		Store:       st,
 		Users:       st,
+		Auth:        authService,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),

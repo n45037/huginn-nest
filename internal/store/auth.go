@@ -484,6 +484,30 @@ func (s *Store) AuthPrincipal(ctx context.Context, userID, familyID string, now 
 	return user, nil
 }
 
+// SetUserBannedUntil sets or clears an account ban. Moderation endpoints and
+// policies land in N07; this is the store primitive they use.
+func (s *Store) SetUserBannedUntil(ctx context.Context, userID string, until *time.Time, now time.Time) error {
+	var value any
+	if until != nil {
+		value = protocol.FormatTimestamp(*until)
+	}
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE users SET banned_until = ?, updated_at = ? WHERE id = ?`,
+		value, protocol.FormatTimestamp(now), userID,
+	)
+	if err != nil {
+		return fmt.Errorf("set user ban: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("ban rows affected: %w", err)
+	}
+	if affected != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // InsertAuthAudit records an authentication event without credentials.
 func (s *Store) InsertAuthAudit(ctx context.Context, entry AuthAudit) error {
 	_, err := s.db.ExecContext(ctx, `

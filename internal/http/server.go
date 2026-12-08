@@ -27,6 +27,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 
+	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/version"
 )
 
@@ -58,6 +59,7 @@ type Options struct {
 	Logger      *slog.Logger
 	Store       Pinger
 	Users       UserCounter
+	Auth        *auth.Service
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -75,6 +77,7 @@ type server struct {
 	logger       *slog.Logger
 	store        Pinger
 	users        UserCounter
+	auth         *auth.Service
 	readyTimeout time.Duration
 }
 
@@ -107,6 +110,7 @@ func New(opts Options) *fiber.App {
 		logger:       logger,
 		store:        opts.Store,
 		users:        opts.Users,
+		auth:         opts.Auth,
 		readyTimeout: readyTimeout,
 	}
 
@@ -139,6 +143,12 @@ func New(opts Options) *fiber.App {
 	app.Get("/.well-known/huginn", s.wellKnown)
 	app.Get("/.well-known/huginn-nest.json", s.deprecatedWellKnown)
 	app.Get("/api/v1/nest", s.nestInfo)
+
+	if s.auth != nil {
+		app.Post("/api/v1/auth/challenge", noStore, requireJSON, s.authChallenge)
+		app.Post("/api/v1/auth/register", noStore, requireJSON, s.authRegister)
+		app.Post("/api/v1/auth/verify", noStore, requireJSON, s.authVerify)
+	}
 
 	return app
 }
