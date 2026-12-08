@@ -130,6 +130,12 @@ sqlite3 data/nest.db "PRAGMA auto_vacuum=INCREMENTAL; VACUUM;"
 `VACUUM` can take a long time and needs free disk space; it is an explicit admin
 action, never part of a request.
 
+`0002_auth` and `0003_rooms_channels` apply automatically before the listener
+starts. On an existing N02 nest, `0003` promotes the earliest account to owner.
+The first start of a fresh nest creates the default `Welcome` room with
+`general` (text) and `General` (voice) channels once; deleting them does not
+recreate them.
+
 ## TLS and reverse proxy
 
 Terminate TLS at Caddy, nginx, or another proxy and forward to the nest's

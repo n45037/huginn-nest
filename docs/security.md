@@ -48,6 +48,9 @@ protecting a fully compromised host.
 - Never trust client-side permission checks or hidden UI.
 - Every protected route and every gateway dispatch checks authentication and
   permissions before touching the store.
+- N03 is a deliberate stub: the first user is the nest owner and gets every v1
+  bit; other authenticated members get `VIEW_CHANNEL` only. N07 replaces this
+  with the default `@everyone` role, role bitfields, and channel overwrites.
 - Moderation actions write an audit log.
 
 ## Database and files

@@ -1,6 +1,6 @@
 # N03 — Rooms and channels
 
-Status: in progress
+Status: complete
 Goal: add the nest owner flag and a permission stub, then implement room and
 channel persistence, CRUD, ordering, pagination, default bootstrap, and HTTP
 contract tests.
@@ -47,7 +47,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Wire the domain service and bootstrap into `cmd/nest`.
   - Tests: first-run defaults, idempotence, no recreation after all rooms are deleted.
 
-- [ ] **Task 5 — HTTP endpoints, integration tests, docs, and hand-off.**
+- [x] **Task 5 — HTTP endpoints, integration tests, docs, and hand-off.**
   - Add bearer-protected room/channel routes with `MANAGE_CHANNELS` checks, `VIEW_CHANNEL` on get, `404` for unknown IDs, and the shared error envelope.
   - Implement `limit` (1–100, default 50) and opaque scope-bound cursors with `next`/`prev`/`has_more`; invalid cursors return `400 invalid_cursor`.
   - Add channel `room_id` filtering and crypto-shaped ID validation.
@@ -74,6 +74,14 @@ go test -race ./...
 make spec-check
 git diff --check
 ```
+
+Results on 2026-12-08:
+
+- `make check`: green.
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- Docker image built and started healthy.
+- Real-binary smoke test: default `Welcome` room with `general`/`General`, owner CRUD, member `403`, and room pagination.
 
 ## Stop rule
 
