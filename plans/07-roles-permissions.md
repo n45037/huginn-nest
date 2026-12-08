@@ -1,6 +1,6 @@
 # N07 — Roles, permissions, moderation
 
-Status: in progress
+Status: complete for the normative scope (kick/ban/timeout blocked by protocol gaps)
 Goal: add role CRUD, the default `@everyone` role, real permission resolution
 (owner, roles, administrator, channel overwrites, hierarchy), enforce it across
 REST and the gateway, filter channel-scoped events by audience, and lay the
@@ -62,7 +62,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Add `nest member roles <user_id>`, `nest member role add|remove <user_id> <role_id>` with audit rows.
   - Tests: hidden channel visibility, per-channel send/manage/mention, live event filtering, replay filtering, CLI/store assignment.
 
-- [ ] **Task 5 — Docs, verification, and hand-off.**
+- [x] **Task 5 — Docs, verification, and hand-off.**
   - Add `docs/roles.md`; update permissions/auth/gateway/security/deployment/README/PLAN/PROGRESS and examples.
   - Run `make check`, `go test -race ./...`, `make spec-check`, `git diff --check`, Docker build/start, and a real-binary smoke test covering role CRUD, assignment, visibility, and audience filtering.
   - Stop at the N07 boundary.
@@ -92,7 +92,12 @@ docker build -t huginn-nest:dev .
 
 Results on 2026-12-08:
 
-- Pending.
+- `make check`: green (vet, golangci-lint 0 issues, tests, build).
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- `git diff --check`: clean.
+- Docker image built; container readiness and Docker health became `healthy`.
+- Real-binary smoke test: owner/member registration → role create → CLI `nest member role add` → member list shows the role → `role.create`/`role.update`/`role.delete` gateway events → member role creation below the hierarchy allowed, at the hierarchy `403` → default role `VIEW_CHANNEL` removed → hidden channel get/list/messages all invisible to the member, owner message event not delivered → default view restored → CLI `nest member role remove` → audit rows for create/update/delete/assign/unassign.
 
 ## Stop rule
 

@@ -5,13 +5,15 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N06 invites and members complete. The binary serves health,
-readiness, nest info, the well-known document, the v1 auth flow, invite-only
-registration, room/channel CRUD, member list/lookup/nickname, channel messages,
-and the WebSocket gateway at `/gateway/v1` with heartbeats, resume, presence,
-and message/member dispatches. SQLite, the nest identity and auth signing keys,
-default community bootstrap, Docker packaging, and CI work. The vendored
-protocol snapshot is pinned at `1.0.0-rc.1`. Roles and moderation land in N07.
+**Status:** N07 roles, permissions, and access enforcement complete. The binary
+serves health, readiness, nest info, the well-known document, the v1 auth flow,
+invite-only registration, room/channel CRUD, member list/lookup/nickname, role
+CRUD, channel messages, and the WebSocket gateway at `/gateway/v1` with
+heartbeats, resume, presence, member/role dispatches, and channel-audience
+filtering. SQLite, the nest identity and auth signing keys, default community
+bootstrap, Docker packaging, and CI work. The vendored protocol snapshot is
+pinned at `1.0.0-rc.1`. Kick/ban/timeout endpoints and role assignment over HTTP
+are not in the pinned contract; role assignment is an operator command.
 
 ## Quick start
 
@@ -69,14 +71,20 @@ TOML values.
 | GET/PATCH/DELETE | `/api/v1/channels/{channel_id}/messages/{message_id}` | Read, edit, or delete a message |
 | GET | `/api/v1/nest/members` | List members ordered by join time |
 | GET/PATCH | `/api/v1/nest/members/{user_id}` | Read a member or update a nickname |
+| GET/POST | `/api/v1/nest/roles` | List or create roles |
+| GET/PATCH/DELETE | `/api/v1/nest/roles/{role_id}` | Read, update, or delete a role |
 
-Invite management is not in the pinned `1.0.0-rc.1` contract. Use the local
-operator commands instead of inventing endpoints:
+Invite management and member role assignment are not in the pinned
+`1.0.0-rc.1` contract. Use the local operator commands instead of inventing
+endpoints:
 
 ```bash
 nest invite create [--expires 168h] [--max-uses 1]
 nest invite list [--limit 50]
 nest invite revoke <invite_id>
+nest member roles <user_id>
+nest member role add <user_id> <role_id>
+nest member role remove <user_id> <role_id>
 ```
 
 ## Commands
@@ -100,14 +108,14 @@ make tools      # install golangci-lint
 ## Repository layout
 
 ```text
-cmd/nest/           CLI: serve, invite, version
+cmd/nest/           CLI: serve, invite, member, version
 internal/config/    TOML + HUGINN_* config
 internal/http/      Fiber routes, middleware, handlers
 internal/auth/      Ed25519 challenge, registration, invite gate, tokens, bearer auth
-internal/domain/    Fiber-free rooms, channels, messages, and members
-internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence, member events
+internal/domain/    Fiber-free rooms, channels, messages, members, and roles
+internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence, events, audiences
 internal/invite/    Invite code generation and hashing
-internal/permissions/ v1 permission bits and the owner/member stub
+internal/permissions/ v1 permission bits, effective resolver, hierarchy, overwrites
 internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
 internal/nestkey/   Ed25519 key loading for nest identity and auth signing
@@ -116,7 +124,7 @@ internal/logging/   slog setup
 internal/version/   Spec, API, gateway, and build versions
 migrations/         embedded forward-only SQL
 spec/               vendored huginn-protocol snapshot
-docs/               plan, progress, architecture, security, auth, members, deployment, ADRs
+docs/               plan, progress, architecture, security, auth, members, roles, deployment, ADRs
 plans/              one chunk per session
 ```
 
@@ -137,8 +145,8 @@ this repo must not invent wire fields, opcodes, or events.
 
 See `docs/auth.md` for the identity flow, `docs/gateway.md` for the WebSocket
 lifecycle, `docs/messages.md` for messaging, `docs/members.md` for invites and
-members, `docs/security.md` for the full model, and `docs/deployment.md` for
-backups, upgrades, and TLS.
+members, `docs/roles.md` for roles and permissions, `docs/security.md` for the
+full model, and `docs/deployment.md` for backups, upgrades, and TLS.
 
 ## License
 

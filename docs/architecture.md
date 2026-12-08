@@ -17,10 +17,10 @@ reverse proxy (TLS)
 nest binary (Fiber)
   |-- middleware: request ID/spec version, request log, recover, auth rate limits
   |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05),
-  |   members/invites (N06)
+  |   members/invites (N06), roles/permissions (N07)
   |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
-  |-- permissions resolver: one place, applied at HTTP and gateway (N07)
+  |-- permissions resolver: roles, hierarchy, overwrites (N07)
   |-- retention worker (N09)
   |-- attachment cleanup worker (N08/N09)
   |-- SFU behind an interface (N10/N11)
@@ -41,10 +41,10 @@ data/attachments/ (later)
 | `internal/config` | TOML + `HUGINN_*` environment configuration, validation |
 | `internal/http` | Fiber app, routes, middleware, handlers |
 | `internal/auth` | Ed25519 challenge, registration, invite gate, tokens, REST bearer auth, rate limits |
-| `internal/domain` | Fiber-free rooms, channels, messages, and member use cases |
-| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence, member events |
+| `internal/domain` | Fiber-free rooms, channels, messages, members, and roles |
+| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence, member/role events, channel audiences |
 | `internal/invite` | Invite code generation and SHA-256 hashing |
-| `internal/permissions` | v1 permission bits and the N03 owner/member stub resolver |
+| `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
 | `internal/store` | SQLite pool, embedded migrations, store methods |
@@ -65,13 +65,14 @@ Later chunks fill in `internal/retention`, `internal/attachments`,
 - Configuration is loaded once in `cmd/nest`; packages do not read the
   environment directly.
 - Permissions are resolved in `internal/permissions` and applied at the HTTP and
-  gateway boundaries. The current stub gives the owner every bit and other members
-  `VIEW_CHANNEL` + `SEND_MESSAGES`; N07 replaces it with roles and overwrites. UI gating is
-  never trusted.
-- Room/channel/member handlers are Fiber-free in `internal/domain`; the HTTP layer
-  only binds, authorizes, and renders protocol JSON.
-- The gateway hub owns session state, per-user sequences, and resume buffers;
-  REST handlers publish committed mutations through it.
+  gateway boundaries. The resolver starts with the default role, ORs assigned
+  roles, applies `ADMINISTRATOR`, then channel overwrites; the owner bypasses
+  everything. UI gating is never trusted.
+- Room/channel/member/role handlers are Fiber-free in `internal/domain`; the HTTP
+  layer only binds, authorizes, and renders protocol JSON.
+- The gateway hub owns session state, per-user sequences, resume buffers, and
+  channel-audience filtering; REST handlers publish committed mutations through
+  it.
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown.
 - The SFU stays behind an interface so it can be split into another process
@@ -128,9 +129,19 @@ N06 adds:
   expiry, `max_uses` (`0` = unlimited), `uses`, and nullable revocation.
 - `users.nickname` and `users.timeout_until` for the per-nest `Member` view.
 
-Later migrations add attachments, reactions, bans, roles, member roles, read
-states, the general audit log, settings, and the pending attachment deletion
-queue.
+N07 adds:
+
+- `roles`: name, optional color, decimal permissions, position, hoist,
+  mentionable, default flag, and timestamps. The default `@everyone` role is
+  seeded once.
+- `member_roles`: user/role assignments with cascade on either side.
+- `channel_role_overwrites` and `channel_member_overwrites`: per-channel
+  allow/deny bitfields with cascade. No wire surface yet.
+- `audit_log`: actor, action, target, metadata JSON, and timestamp. No wire
+  surface yet.
+
+Later migrations add attachments, reactions, bans, read states, the general
+audit read surface, settings, and the pending attachment deletion queue.
 
 ## Storage and lifecycle
 
@@ -142,9 +153,10 @@ queue.
 - Migrations are embedded and applied at startup before the listener accepts
   traffic. They are forward-only; rollback is restoring a backup.
 - `serve` starts the store, migrations, nest identity, keys, auth service,
-  community defaults, member service, gateway hub, and HTTP listener. Shutdown
-  order is: stop accepting requests, close gateway sessions with `4011`, stop
-  workers when they exist, then close the database.
+  community defaults, member service, role service, permission resolver, gateway
+  hub, and HTTP listener. Shutdown order is: stop accepting requests, close
+  gateway sessions with `4011`, stop workers when they exist, then close the
+  database.
 - `/healthz` is liveness; `/readyz` pings SQLite and returns 503 on failure.
 
 ## Versioning and compatibility

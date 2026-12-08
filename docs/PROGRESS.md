@@ -1,116 +1,145 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-08 by OpenCode (N06 invites and members)
+Updated: 2026-12-08 by OpenCode (N07 roles and permissions)
 
 ## Hand-off
 
-- **Last session:** 2026-12-08 — completed N06 end to end.
-- **Current chunk:** N06 — Invites and members. **Status: complete.** Do not start N07 until a new session is instructed.
-- **Next chunk:** N07 — Roles, permissions, moderation. Its file `plans/07-roles-permissions.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered invite creation, invite-only registration, member list/get/nickname, and member gateway events. CI run `48162794236` passed on `main` for the N06 push (`make check` on Ubuntu).
+- **Last session:** 2026-12-08 — completed N07.
+- **Current chunk:** N07 — Roles, permissions, moderation. **Status: complete for the normative scope.** Kick/ban/timeout and `member.remove` are blocked by missing protocol endpoints. Do not start N08 until a new session is instructed.
+- **Next chunk:** N08 — Attachments and reactions. Its file `plans/08-attachments-reactions.md` is not materialized yet; materialize it from the master plan before coding.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered role CRUD, hierarchy, CLI assignment, hidden-channel visibility, gateway role events, and live message audience filtering. CI has not run for the N07 commits yet.
 - **What works:**
-  - All N01–N05 behavior remains: pinned `1.0.0-rc.1` snapshot, meta/auth/rooms/channels/messages, gateway lifecycle/resume/presence, and message dispatches.
-  - Migration `0005_invites_members`: `invites` (`id`, `code_hash`, nullable `created_by`, `created_at`, nullable `expires_at`, `max_uses`, `uses`, nullable `revoked_at`) plus `users.nickname` and `users.timeout_until`.
-  - `internal/invite`: 24 random bytes → 32-character unpadded base64url; SHA-256 hash; whitespace normalization.
-  - Operator commands:
-    - `nest invite create [--expires 168h] [--max-uses 1]` prints the code once.
-    - `nest invite list [--limit 50]` prints metadata, uses, and active/expired/exhausted/revoked status.
-    - `nest invite revoke <invite_id>` is idempotent.
-  - Registration modes: `open`, `invite`, `closed` via `[auth] registration` / `HUGINN_AUTH_REGISTRATION`.
-    - `invite` requires a code; missing/blank → `403 registration_closed` with `details.invite_required=true`; unknown/expired/exhausted/revoked → `403 invalid_invite`.
-    - The invite is consumed in the same transaction as the challenge and account insert; any failure rolls back both.
-    - `open` ignores a supplied code; `closed` rejects every registration.
-  - Members:
-    - `GET /api/v1/nest/members` with `limit` 1–100 and opaque scoped cursors ordered by `(created_at, id)`.
-    - `GET /api/v1/nest/members/{user_id}`.
-    - `PATCH /api/v1/nest/members/{user_id}` with `{"nickname": string|null}`. Self or `MANAGE_ROLES`; trimmed 1–64 characters; null clears; omitted field is `400`.
-    - Member JSON matches the pinned schema: `user` is a `UserSummary`, `joined_at` is the account `created_at`, `roles` is `[]`, `timeout_until` is null, `is_owner` is the single-owner flag.
+  - All N01–N06 behavior remains.
+  - Migration `0006_roles_permissions`: `roles`, `member_roles`, `channel_role_overwrites`, `channel_member_overwrites`, and `audit_log`.
+  - The default `@everyone` role is seeded at position 0 with `VIEW_CHANNEL | SEND_MESSAGES` (`"3"`), cannot be assigned, and cannot be renamed, moved, or deleted.
+  - Role API:
+    - `GET/POST /api/v1/nest/roles`
+    - `GET/PATCH/DELETE /api/v1/nest/roles/{role_id}`
+    - Decimal-string permissions with the full uint64 range, lowercase `#RRGGBB` colors, positions 0–1000, hoist/mentionable flags, and desc-position pagination.
+  - Hierarchy:
+    - `MANAGE_ROLES` is required for role mutations.
+    - Non-owner, non-administrator actors must keep the target role and any new position strictly below their highest role position.
+    - The owner and `ADMINISTRATOR` bypass hierarchy.
+  - Resolver (`internal/permissions`):
+    - Owner gets every bit.
+    - Otherwise: default role OR assigned roles; `ADMINISTRATOR` grants all and skips overwrites; then role overwrites; then the member overwrite; deny wins inside a tier.
+    - Role list is cached and invalidated on role mutations; member assignments and overwrites are read per request.
+    - `Authority` exposes highest position and administrator state.
+    - `ViewableChannels` supplies the replay filter.
+  - Enforcement:
+    - Hidden channels are omitted from lists, return `404` from get/message routes, and their events are not delivered.
+    - `SEND_MESSAGES`, `MANAGE_MESSAGES`, and `MENTION_EVERYONE` are resolved per channel.
+    - Room/channel CRUD requires `MANAGE_CHANNELS`; member nickname changes require self or `MANAGE_ROLES`.
   - Gateway:
-    - `member.add` with the full REST `Member` after a committed registration.
-    - `member.update` with the full REST `Member` after a committed nickname change.
-    - A fresh non-resumed `READY` is followed by the user's own `member.add`, as required by `spec/docs/events.md`.
-  - Tests: invite generation/hash, store create/list/revoke/consume/rollback, invite-mode auth and HTTP, member store/domain/HTTP, member gateway payloads, and the self-member-add/resume behavior.
-  - Docs: new `docs/members.md`; updated auth, architecture, gateway, security, deployment, README, PLAN, `.env.example`, `nest.example.toml`, and this hand-off.
+    - `role.create` and `role.update` carry the exact REST `Role`; `role.delete` carries `{role_id}`.
+    - Channel-scoped message events are delivered only to streams with `VIEW_CHANNEL`, checked at live publish and again at replay.
+    - `Member.roles` is hydrated from `member_roles` in REST and member events.
+  - Operator commands (no wire endpoint exists):
+    - `nest member roles <user_id>`
+    - `nest member role add <user_id> <role_id>`
+    - `nest member role remove <user_id> <role_id>`
+    - CLI assignments write `audit_log` rows with a null actor.
+  - Audit rows are written for role create/update/delete and CLI assignment.
+  - Tests cover role store/domain/HTTP CRUD, hierarchy, default protections, full uint64 permissions, resolver matrices, overwrite precedence, cache invalidation, hidden-channel REST behavior, per-channel send/manage/mention, gateway live audience, and replay filtering.
+  - Docs: new `docs/roles.md`; updated members, messages, auth, architecture, gateway, security, deployment, README, PLAN, and this hand-off.
 - **What is stubbed/broken:**
-  - The pinned protocol has **no invite management HTTP endpoints**. N06 deliberately does not invent them; `nest invite` is the operator surface. If the protocol adds them, reuse the same store.
-  - No leave, kick, ban, or self-remove endpoint exists in N06. `member.remove` has a schema but is never emitted. N07 moderation owns the first trigger.
-  - `Member.roles` is always `[]`. Role CRUD, role assignment, and timeout updates are N07.
-  - `PATCH /api/v1/users/@me` (profile/display-name/avatar updates) is still not implemented.
-  - Member events are nest-scoped (correct per the contract), but message events remain nest-wide under the permission stub.
-  - Invite create/list/revoke do not write audit rows; `invites.created_by` is therefore always null today.
-  - `nest invite list` is a single capped page (1–100), not cursor paginated.
-  - Invite codes cannot be recovered after creation; only hashes are stored.
-  - A fresh invite-only nest has no first-user exemption; the operator must create an invite first.
-  - Every fresh gateway session emits its own `member.add`; clients must tolerate the duplicate on multi-device connects.
+  - The pinned protocol has **no role-assignment endpoint**. `Member.roles` is read-only on the wire; N07 uses `nest member role` commands. CLI assignments do **not** emit `member.update`, because the command runs outside the server process.
+  - There is **no channel-overwrite schema or endpoint**. The store and resolver support overwrites, but no HTTP surface exists.
+  - There are **no kick, ban, or timeout endpoints** and no defined `member.remove`/timeout behavior. N07 does not invent them. `users.banned_until` is still enforced by auth for out-of-band bans; `users.timeout_until` is display-only.
+  - `PATCH /api/v1/users/@me` profile updates and `GET /api/v1/users/{user_id}` are still not implemented.
+  - There is no audit-log read endpoint; audit writes are best-effort and do not fail the mutation.
+  - Role mentions are not emitted: the pinned message schema has only user summaries. The `mentionable` flag is stored.
+  - `PublishChannel` resolves each connected user's permission with a 2s timeout per user. Errors fail closed (event skipped). This is O(users) database work per message and needs batching or an audience cache at scale.
+  - The resolver caches the global role list; an out-of-band database edit can leave it stale until the process restarts or a role API mutation invalidates it.
+  - There is no rate limit specific to role CRUD beyond authentication.
+  - Live sessions that already received an event cannot have it recalled after losing access; future events and replay are filtered.
   - Gateway sequences/resume remain in-memory; a restart rejects resume and resets streams.
-- **Next task:** materialize `plans/07-roles-permissions.md`, then start N07 task 1. N07 owns the real permission resolver, roles, member role assignment, channel overwrites, kick/ban/timeout, audit log, and `member.remove`.
+- **Next task:** materialize `plans/08-attachments-reactions.md`, then start N08 task 1. N08 owns upload/download, attachment metadata, message attachments, reactions, and `reaction.*` gateway events.
 - **Traps:**
-  - Migration `0005_invites_members` adds `users.nickname` and `users.timeout_until`; member store queries depend on both.
-  - `store.RegisterUser` consumes the invite before public-key/username checks. This avoids leaking username existence to invalid-invite callers. The transaction rolls back the invite and challenge on every later failure.
-  - `invite.Hash` normalizes surrounding whitespace. Always hash through the package; do not hash raw request strings separately.
-  - Auth config uses two booleans: `RegistrationOpen` and `InviteRequired`. Both true is rejected in `auth.New`. `main` maps `open`/`invite`/`closed`; any other mode is rejected by config validation.
-  - Registering in `open` mode ignores `invite_code`; do not consume an invite there.
-  - Registration rate limits run before the invite presence check, so missing-code attempts are counted. Do not move the invite check back ahead of `allow`/`allowKey`.
-  - `memberJSON` is the single REST/gateway representation. `http.MemberPayload` exposes it to `main` for the gateway `MemberLoader`; do not create a second shape.
-  - Any construction of `gateway.New` that needs self membership must set `MemberLoader`. The real `main` and the HTTP test env do; other gateway unit tests can leave it nil.
-  - The self `member.add` is emitted in `Hub.attach` only when `!resumed`. It is appended to the user's buffered stream, so it also reaches other sessions of that user.
-  - `dialGateway` reads only `READY`. The next dispatch on a fresh session is normally the self `member.add`, then presence; tests must use `readGatewayEvent` or account for the order.
-  - `member.update` is published only after a committed nickname update. A failed patch emits nothing.
-  - Member list cursors use scope `members`; a cursor from rooms/channels is rejected.
-  - `roles` must serialize as `[]`, never null. Keep the nil guard in `memberJSON` and the store projection.
-  - Nickname length is measured in runes after trimming; the SQLite CHECK is a second line of defense.
-  - `nest invite create` prints the code to stdout and a warning to stderr. Never add the code to logs, audit details, or error messages.
-  - `nest invite` commands load config, open the database, and run migrations. They need the same data-directory permissions as `serve`.
-  - `cmd/nest` command dispatch is now `serve` (default), `invite`, `version`, `help`. There are no global flags.
-  - Do not bake the invite code into a URL in server code; the client owns invite links and the protocol does not define one on the nest.
+  - Migration `0006_roles_permissions` seeds the fixed default role ID `role_01ARZ3NDEKTSV4RRFFQ69G5FAV`. Do not create a second `@everyone`; the partial unique index rejects it.
+  - Role permissions are stored as decimal TEXT to preserve the full uint64 range. Use `strconv.FormatUint`/`ParseUint`; never scan them into a signed INTEGER.
+  - `permissions.Set` and `store.Role.Permissions` are `uint64`. Unknown bits survive role JSON and effective sets; `All` is the implemented-bit mask for owner/administrator.
+  - The resolver caches only the role list. Call `Invalidate` after every role mutation (the HTTP handler does this in `publishRoleEvent`). Member role IDs are queried per request, so `nest member role` changes apply without invalidation.
+  - `requireChannelPermission` returns `fiber.ErrNotFound` for hidden channels and `fiber.ErrForbidden` for a missing bit. Do not write a response and return `nil` from a mid-handler helper; that lets the handler continue.
+  - Hidden channels are filtered before pagination. `listChannels` uses `ListAllChannels` and computes `total` from visible rows; do not revert to `ListChannels` pagination without fixing totals.
+  - `updateMessage`/`deleteMessage` check `VIEW_CHANNEL` first, then pass `MANAGE_MESSAGES` so authors can still edit their own messages.
+  - `roleActor` falls back to `permissions.ForUser` only when `s.permissions == nil`. Production always wires the resolver; keep the fallback for minimal test harnesses.
+  - Default role PATCH name/position and DELETE return `409 conflict`; permissions/color/hoist/mentionable are allowed.
+  - Role create with an omitted position uses `MAX(position)+1` capped at 1000. Hierarchy checks happen after the position is known.
+  - `Member.roles` excludes the implicit default role and is hydrated in list/get via `memberRoleIDsForUsers`; keep the nil-to-empty guard in `memberJSON`.
+  - `PublishChannel` validates the channel ID and event name, marshals once, snapshots streams under the hub lock, resolves audiences outside the lock, then appends under the lock. Do not call the resolver while holding `h.mu`.
+  - Channel-scoped `Event.ChannelID` is the replay filter key. `attach` takes the viewable set computed in `Serve`; `nil` means no authorizer (tests/legacy) and disables filtering.
+  - If `ChannelAuthorizer.ViewableChannels` fails during `Serve`, the session closes `1011`. This is fail-closed; do not deliver unfiltered replay.
+  - `publishRoleEvent` invalidates the resolver before publishing. Role events are nest-scoped and use `publishGateway`; message events must use `publishChannelEvent`.
+  - Role list cursors use scope `roles`; member cursors use `members`; channel cursors use `channels[:room]`.
+  - `optionalPermission` rejects JSON null, leading zeros, and values above uint64. The protocol treats permissions as a decimal string.
+  - The HTTP test env wires both `Permissions` and `ChannelAuthorizer` to the same resolver. Gateway unit tests without an authorizer publish channel events to all streams.
+  - `permissions.ForUser` is only the fallback; all production handlers call the resolver through `requirePermission`/`requireChannelPermission`.
+  - The default role baseline is `"3"`. Changing its permissions affects every member immediately on the next request.
+  - CLI role assignment validates `usr_`/`role_` prefixes and role existence, rejects the default role, and writes audit rows. It does not emit gateway events.
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`
   - `make dev`, `make build`, `make test`, `make lint`
+  - `./bin/nest member roles <user_id>`
+  - `./bin/nest member role add <user_id> <role_id>`
+  - `./bin/nest member role remove <user_id> <role_id>`
   - `./bin/nest invite create --expires 168h --max-uses 1`
-  - `./bin/nest invite list`
-  - `./bin/nest invite revoke <invite_id>`
   - `curl -fsS localhost:8080/healthz`, `/readyz`, `/api/v1/nest`, `/.well-known/huginn`
-  - Member endpoints require a bearer token; use the auth flow or HTTP tests.
+  - Role/member/message endpoints require a bearer token; use the auth flow or HTTP tests.
   - `docker build -t huginn-nest:dev .`
   - `HUGINN_PUBLISH_PORT=8080 docker compose up -d --build`
-  - `git log --oneline` to inspect N01–N06 commits.
+  - `git log --oneline` to inspect N01–N07 commits.
 - **Open questions / protocol gaps:**
-  - Invite management has no REST surface. Decide whether a future protocol minor adds owner-only invite endpoints or keeps invites operator-only.
-  - Should invite create/revoke be audited? Today only registration is audited.
-  - Should the first account bypass the invite gate on a fresh invite-only nest? Current policy says no.
-  - `member.remove` needs a trigger and audience definition from N07 moderation.
-  - Role assignment is read-only in the pinned Member schema; N07 must define how `roles` is populated and rendered.
-  - Read-state/unread and typing triggers remain missing from the protocol.
-  - Message events still need channel audience filtering in N07.
-  - Should the 120/min message limit be configurable?
+  - Role assignment needs a REST/gateway surface before CLI assignment can publish `member.update`.
+  - Channel overwrite management needs a schema/endpoint. The resolver is ready for it.
+  - Kick/ban/timeout and `member.remove` need protocol definitions, including member-list behavior and timeout enforcement.
+  - Should role assignment or role CRUD be audited through a future audit API? The internal table is ready.
+  - Role mentions need a payload/field in the pinned message schema; the server stores the `mentionable` flag but emits only user mentions.
+  - `PATCH /users/@me` and `GET /users/{user_id}` are still unimplemented.
+  - Should `PublishChannel` batch audience resolution or cache per-user role sets?
+  - Read-state/unread and typing triggers remain missing.
   - Gateway sequence/resume persistence, trusted proxy config, and audit retention remain open.
-  - Remaining earlier gaps: roles/permissions N07, attachments/reactions N08, retention N09, voice N10, video N11, Lua N12.
+  - Remaining earlier gaps: attachments/reactions N08, retention N09, voice N10, video N11, Lua N12.
 
 ## Current state
 
 | Item | State |
 |---|---|
-| Git repository | initialized; N06 is pushed to `origin/main` |
+| Git repository | initialized; N06 pushed; N07 commits local until this session is pushed |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
-| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages`, `0005_invites_members` |
+| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages`, `0005_invites_members`, `0006_roles_permissions` |
 | Protocol snapshot | `1.0.0-rc.1`, manifest verified |
 | Meta endpoints | normative well-known, nest info, health, readiness |
 | Auth | challenge/register/verify/refresh/logout, bearer, rate limits, audit, open/invite/closed registration |
-| Owner + permissions | first user owner; stub `VIEW_CHANNEL \| SEND_MESSAGES` for members |
-| Rooms and channels | CRUD, ordering, cursor pagination, default bootstrap |
-| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence, message/member dispatches |
-| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, before/after/around |
+| Owner + permissions | first user owner; default `@everyone` role; resolver, hierarchy, overwrites |
+| Rooms and channels | CRUD, ordering, cursor pagination, default bootstrap, hidden-channel filtering |
+| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence, message/member/role dispatches, channel audience filtering |
+| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, before/after/around, channel-scoped events |
 | Invites | hashed codes, expiry, uses, revocation, CLI operator commands, invite-only registration |
-| Members | list/get/nickname update, join-time ordering, gateway add/update |
+| Members | list/get/nickname update, role hydration, join-time ordering, gateway add/update |
+| Roles | default role, CRUD, hierarchy, pagination, gateway create/update/delete, operator assignment |
+| Audit | internal `audit_log`; no HTTP surface |
+| Moderation | kick/ban/timeout surface blocked by protocol; `banned_until` enforced in auth |
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N06 run `48162794236` passed on `main` |
-| Completed chunks | N01, N02, N03, N04, N05, N06 |
-| Next chunk file | `plans/07-roles-permissions.md` not materialized |
+| CI | workflow present; N06 run `48162794236` passed on `main`; N07 pending |
+| Completed chunks | N01, N02, N03, N04, N05, N06, N07 (normative scope) |
+| Next chunk file | `plans/08-attachments-reactions.md` not materialized |
 
 ## Session log
+
+### 2026-12-08 — N07 roles and permissions
+- Added migration `0006_roles_permissions` with roles, the seeded `@everyone` role, member roles, channel overwrites, and `audit_log`.
+- Added role store/domain CRUD, hierarchy, default-role protections, decimal-string permissions, and audit rows.
+- Added the effective permission resolver, role caching/invalidation, authority, and channel-overwrite resolution.
+- Added role REST routes and `role.create`/`role.update`/`role.delete` gateway events.
+- Replaced the permission stub across rooms, channels, members, and messages; hidden channels now look absent and events are audience-filtered live and at replay.
+- Added operator `nest member roles` and `nest member role add/remove` commands because the pinned contract has no assignment endpoint.
+- Added store/domain/permissions/HTTP/gateway tests and `docs/roles.md`; updated messages/gateway/auth/architecture/security/deployment/README/PLAN docs.
+- Kick/ban/timeout and `member.remove` remain blocked by missing protocol endpoints and are recorded gaps.
+- Commits: `5c34f90` role schema/store, `79904d8` resolver, `d76da38` role API, `5552558` enforcement/audiences, plus this docs/hand-off commit.
 
 ### 2026-12-08 — N06 invites and members
 - Added migration `0005_invites_members` with hashed invite codes and member profile columns.

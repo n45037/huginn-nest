@@ -48,9 +48,11 @@ author for the life of the nest (the protocol requires at least 24 hours).
 - `attachment_ids` are rejected until attachments land in N08.
 - The first `@username` mentions become embedded user summaries. Unknown
   usernames stay plain text.
-- `@everyone` requires `MENTION_EVERYONE`; under the N03/N05 stub only the owner
-  has it. Unauthorized `@everyone` stays plain text and sets no flag.
-- Role mentions are N07; nothing role-specific is emitted yet.
+- `@everyone` requires `MENTION_EVERYONE`, resolved from the default and
+  assigned roles and channel overwrites. Unauthorized `@everyone` stays plain
+  text and sets no flag.
+- Role mentions are not emitted: the pinned message schema has no role-mention
+  payload. The `mentionable` flag is stored for later.
 - `slowmode_seconds` enforces a per-author delay in one channel and returns
   `429 rate_limited` with `Retry-After`/`details.retry_after`.
 - A process-local limit of 120 message sends per member per minute returns the
@@ -87,8 +89,8 @@ Embeds are validated before storage:
 ## Edits and deletes
 
 - The author may edit/delete their own message.
-- `MANAGE_MESSAGES` permits editing/deleting any visible message; under the stub
-  only the owner has it.
+- `MANAGE_MESSAGES` permits editing/deleting any visible message, resolved from
+  the member's roles and channel overwrites.
 - `PATCH` replaces `content` and/or `embeds`; omitted fields are unchanged.
 - Attachments are immutable in v1.
 - Every successful edit sets `edited_at`, even if the payload is identical.
@@ -111,9 +113,9 @@ After a committed mutation the nest publishes:
 - No event is published for an idempotent nonce replay or an absent delete.
 - Events are published after the store transaction and before the REST
   response completes.
-- The hub is currently nest-scoped: every authenticated member has
-  `VIEW_CHANNEL` under the stub, so all connected members receive the event.
-  N07 must replace this with channel audience filtering at enqueue and replay.
+- Events are channel-scoped. The gateway delivers them only to user streams
+  that currently hold `VIEW_CHANNEL`, and replay re-checks the resuming member's
+  viewable-channel set. Hidden channels' events are never delivered.
 - Reactions, typing, and retention-prune events are not emitted yet.
 - Users who have never connected have no gateway stream; they refetch through
   REST.
@@ -126,7 +128,8 @@ After a committed mutation the nest publishes:
   v1. The event is not emitted until the protocol defines a trigger.
 - Attachments and reactions are N08; responses use empty arrays and non-empty
   attachment IDs are rejected.
-- Role mentionability is N07.
+- Role mentions: the `mentionable` flag exists, but the pinned message schema
+  carries only user summaries, so role mentions are not emitted.
 
 ## Limits and security
 

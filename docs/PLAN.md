@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N06 invites and members complete
+Status: N07 roles and permissions complete (moderation surface blocked by protocol gaps)
 Updated: 2026-12-08
 Repository: `huginn-nest`
 
@@ -241,7 +241,7 @@ Video (N11):
 | N04 Gateway | complete | `plans/04-gateway.md` |
 | N05 Text messaging | complete | `plans/05-text-messaging.md` |
 | N06 Invites and members | complete | `plans/06-invites-members.md` |
-| N07 Roles, permissions, moderation | not started | `plans/07-roles-permissions.md` (not materialized) |
+| N07 Roles, permissions, moderation | complete (kick/ban/timeout blocked) | `plans/07-roles-permissions.md` |
 | N08 Attachments and reactions | not started | `plans/08-attachments-reactions.md` (not materialized) |
 | N09 Message retention and disk management | not started | `plans/09-retention.md` (not materialized) |
 | N10 Voice signaling and SFU | not started | `plans/10-voice.md` (not materialized) |
@@ -301,7 +301,8 @@ Create ADRs in `docs/adr/` for:
 - N04 gateway is complete: `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeats, live revocation, sequenced dispatch, resume replay, presence, backpressure, and graceful shutdown.
 - N05 text messaging is complete: message schema, nonce idempotency, slowmode, embeds, mentions, before/after/around pagination, edits/deletes, and message gateway events.
 - N06 invites and members is complete: hashed invite codes with expiry/uses/revocation, invite-only registration, the member list/get/nickname API, and `member.add`/`member.update` gateway events.
-- Git repository is initialized and `origin/main` is synced through N06; CI run `48162794236` passed.
+- N07 roles and permissions is complete: the `@everyone` role, role CRUD, hierarchy, effective permission resolution, channel overwrites, channel visibility, gateway audience filtering, and operator role assignment. Kick/ban/timeout and `member.remove` are blocked by missing contract endpoints and are recorded gaps.
+- Git repository is initialized and `origin/main` is synced through N06; the N07 commits are local until the session is pushed.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/06-invites-members.md` are complete.
-- Start at N07 (roles, permissions, moderation): materialize `plans/07-roles-permissions.md` before coding.
+- `plans/01-foundation.md` through `plans/07-roles-permissions.md` are complete.
+- Start at N08 (attachments and reactions): materialize `plans/08-attachments-reactions.md` before coding.

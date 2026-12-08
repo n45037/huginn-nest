@@ -177,6 +177,11 @@ Requirements:
   list`, and `nest invite revoke` on the same host and data directory as the
   server. Codes are printed once and stored only as hashes. See
   `docs/members.md`.
+- Roles: `@everyone` is seeded with `VIEW_CHANNEL | SEND_MESSAGES`; owners create
+  custom roles through the role API. Because the pinned contract has no
+  role-assignment endpoint, use `nest member role add/remove <user_id>
+  <role_id>` on the server host. Assignment changes are audited but do not emit
+  `member.update` until a wire endpoint exists. See `docs/roles.md`.
 - Gateway: `[gateway]` controls heartbeat interval/timeout, identify timeout,
   resume window, and frame size. The reverse proxy must forward WebSocket
   upgrades on `/gateway/v1`; sessions are closed with `4011` on SIGTERM. See
@@ -189,6 +194,8 @@ Requirements:
 - [ ] Review `[auth]` registration mode and rate limits for your community.
 - [ ] For `registration = "invite"`, create the first invite before announcing
       the nest, and keep the code out of logs and chat history.
+- [ ] Review the default `@everyone` role permissions and create custom roles
+      before inviting members.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
 - [ ] Schedule encrypted backups of the data directory and test a restore.

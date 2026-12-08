@@ -232,8 +232,11 @@ The table is internal in N02; no admin API or retention policy exists yet.
 - Invite management over HTTP. The pinned `1.0.0-rc.1` contract has no invite
   CRUD endpoints; N06 manages invites with `nest invite` commands. Redemption
   through `POST /auth/register` is implemented.
-- `PATCH /api/v1/users/@me` profile updates.
-- Role assignment and timeout updates on members (N07).
+- `PATCH /api/v1/users/@me` profile updates and `GET /api/v1/users/{user_id}`.
+- Role assignment over HTTP. The pinned contract makes `Member.roles` read-only;
+  N07 exposes `nest member role add/remove` as an operator command.
+- Kick, ban, and timeout endpoints; `banned_until` is enforced for out-of-band
+  bans, and `timeout_until` has no defined enforcement yet.
 - Session-management APIs.
 - Per-route distributed rate limiting; the limiter is process-local.
 

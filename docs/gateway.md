@@ -1,7 +1,7 @@
 # Gateway — Huginn Nest
 
-Status: N04 lifecycle plus N05 message and N06 member dispatches, pinned to
-`huginn-protocol` `1.0.0-rc.1`.
+Status: N04 lifecycle plus N05 message, N06 member, and N07 role/permission
+dispatches, pinned to `huginn-protocol` `1.0.0-rc.1`.
 Normative sources: `spec/docs/gateway.md`, `spec/docs/events.md`,
 `spec/docs/errors.md`, `spec/asyncapi/gateway.v1.yaml`, and the JSON Schemas in
 `spec/schemas/gateway/`.
@@ -129,7 +129,9 @@ The client must answer within `heartbeat_timeout_ms`:
   and expire after `resume_window_ms` (minimum 5 minutes).
 - `IDENTIFY.d.resume_token` consumes the token. If replay is possible,
   `READY.resumed` is true and every buffered `DISPATCH` after the last
-  acknowledged sequence is sent with its original sequence.
+  acknowledged sequence is sent with its original sequence. Channel-scoped
+  events are re-checked against the member's current `VIEW_CHANNEL` set before
+  replay, so losing access also suppresses buffered message events.
 - An expired, unknown, consumed, or unreplayable token produces a normal
   `READY` with `resumed: false`, a new token, and the current `last_seq`. The
   client discards cached gateway state and refetches through REST.
@@ -167,9 +169,10 @@ The first event source in N04 is `presence.update`:
   online member. Missing members are implicitly offline.
 - Presence is nest-scoped, consumes sequence numbers, is replayable, and is
   advisory only. Never use it for authorization.
-- Message events are channel-scoped by the protocol but N05 publishes them to
-  every connected member because the permission stub grants every member
-  `VIEW_CHANNEL`. N07 must add audience filtering.
+- Message events are channel-scoped by the protocol. N07 delivers them only to
+  streams that currently hold `VIEW_CHANNEL`, at live publish and at replay.
+  Members who cannot view the channel receive neither the channel nor its
+  events.
 
 N05 adds `message.create`, `message.update`, and `message.delete` dispatches
 from the message REST handlers. N06 adds `member.add` and `member.update`; see
@@ -198,10 +201,25 @@ object as `GET /api/v1/nest/members/{user_id}`:
   event.
 - Resumed sessions do not receive a fresh self `member.add`; the original may
   still appear in replay if it is still buffered.
-- `member.remove` is defined by the protocol but has no trigger until N07 adds
-  kick/ban/leave. It is not emitted today.
+- `member.remove` is defined by the protocol but has no trigger until a future
+  moderation surface. It is not emitted today.
 - Member events carry display names and avatars, never public keys or private
   state.
+
+## Role events
+
+`role.create`, `role.update`, and `role.delete` are nest-scoped:
+
+- `role.create` and `role.update` carry the same `Role` object as REST.
+- `role.delete` carries `{role_id}`. Clients remove the role from cached members;
+  the server deletes assignments atomically.
+- The default `@everyone` role cannot be deleted; no `role.delete` is emitted for
+  it.
+- Role changes take effect on the next request and at the next event audience
+  check. The resolver cache is invalidated before the dispatch is published.
+- There is no `member.update` when a role is assigned through the local operator
+  CLI, because the CLI runs outside the server process. Clients refetch members
+  or reconnect.
 
 ## Close codes
 

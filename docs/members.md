@@ -107,15 +107,19 @@ A member is rendered exactly as the pinned schema:
 ```
 
 - `joined_at` is the account's `created_at`.
-- `roles` is always `[]` in N06. Role assignment is N07.
-- `timeout_until` is reserved for N07 moderation and is null today.
+- `roles` lists assigned role IDs from `member_roles`. The implicit default
+  `@everyone` role is not included. Assignments are managed with the operator
+  commands described in `docs/roles.md` because the pinned contract has no
+  assignment endpoint.
+- `timeout_until` is stored and displayed, but the pinned contract defines no
+  timeout endpoint or enforcement, so it remains null unless set out of band.
 - `user` never contains a public key or private key material.
 
 ### Nickname rules
 
 - A member may change their own nickname.
-- Changing another member's nickname requires `MANAGE_ROLES` (the owner holds it
-  under the current stub; N07 adds real roles and `ADMINISTRATOR`).
+- Changing another member's nickname requires `MANAGE_ROLES`, resolved from the
+  default role, assigned roles, and channel overwrites.
 - `nickname` is trimmed and must be 1–64 characters.
 - An explicit `null` clears the nickname.
 - An omitted `nickname` is `400 invalid_request`; unknown body fields are
@@ -143,14 +147,16 @@ fresh self event; the original may still be replayed from the resume buffer.
 
 ### `member.update`
 
-Sent after a committed nickname change, with the full replacement `Member`.
-Role, timeout, and profile changes in later chunks use the same event.
+Sent after a committed nickname change, with the full replacement `Member`. The
+event schema also covers role, timeout, and profile changes, but the pinned
+contract has no REST trigger for them. CLI role assignment does not emit this
+event; clients refetch members or reconnect.
 
 ### `member.remove`
 
-The dispatch schema exists, but N06 has no leave, kick, or self-remove endpoint.
-The first emitter lands with N07 moderation (kick/ban). There is no `member.remove`
-today.
+The dispatch schema exists, but there is no leave, kick, ban, timeout, or
+self-remove endpoint in the pinned contract. No `member.remove` is emitted
+today; a future protocol moderation surface owns the first trigger.
 
 ## Data model
 
@@ -161,9 +167,13 @@ Migration `0005_invites_members` adds:
 - `users.nickname`: nullable, 1–64 trimmed characters.
 - `users.timeout_until`: nullable, reserved for moderation.
 
+Migration `0006_roles_permissions` adds roles, `member_roles`, channel
+overwrites, and the internal audit log; see `docs/roles.md`.
+
 ## Out of scope
 
 - Invite management over HTTP (not in the pinned contract).
-- Join/leave/kick/ban endpoints (N07 moderation).
-- Role CRUD, role assignment, and channel overwrites (N07).
+- Join/leave/kick/ban/timeout endpoints (not in the pinned contract).
+- Role assignment over HTTP; N07 exposes operator commands only.
+- Channel overwrite management over HTTP.
 - Invite analytics, multi-use audit history, or per-role invites.

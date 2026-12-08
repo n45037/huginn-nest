@@ -14,8 +14,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package permissions defines the v1 permission bitfield and the N03 stub
-// resolver. N07 replaces the stub with role and channel-overwrite resolution.
+// Package permissions defines the v1 permission bitfield, the effective role
+// resolver, and the role hierarchy. Handlers and the gateway boundary use the
+// resolver; ForUser remains only as a fallback for servers built without one.
 package permissions
 
 // Set is an unsigned 64-bit permission bitfield. Bit values come from
@@ -45,8 +46,9 @@ const All = ViewChannel | SendMessages | ManageMessages | ManageChannels |
 	ManageRoles | KickMembers | BanMembers | Connect | Speak | Stream |
 	MentionEveryone | Administrator | MuteMembers | DeafenMembers
 
-// DefaultMember is the temporary N03 baseline for non-owner members. The
-// default @everyone role replaces it in N07.
+// DefaultMember is the legacy non-owner baseline. Production uses the seeded
+// @everyone role; this constant is only a fallback for servers built without a
+// resolver.
 const DefaultMember = ViewChannel | SendMessages
 
 // Has reports whether every bit in want is present.
@@ -54,9 +56,9 @@ func (s Set) Has(want Set) bool {
 	return s&want == want
 }
 
-// ForUser resolves the stub permission set for an authenticated user. The nest
-// owner has every permission; everyone else gets the temporary member baseline
-// until roles land.
+// ForUser is the fallback resolver used only when a server is constructed
+// without a Resolver. Production resolves the default role, assignments, and
+// channel overwrites through Resolver.
 func ForUser(isOwner bool) Set {
 	if isOwner {
 		return All

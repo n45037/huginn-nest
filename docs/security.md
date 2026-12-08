@@ -54,12 +54,21 @@ protecting a fully compromised host.
 - Never trust client-side permission checks or hidden UI.
 - Every protected route and every gateway dispatch checks authentication and
   permissions before touching the store.
-- The current stub gives the first user (owner) every v1 bit; other
-  authenticated members get `VIEW_CHANNEL` + `SEND_MESSAGES`. N07 replaces this
-  with the default `@everyone` role, role bitfields, and channel overwrites.
+- Effective permissions start with the default `@everyone` role, OR every
+  assigned role, apply `ADMINISTRATOR`, then channel overwrites. The owner
+  bypasses everything. A permission that was never granted is denied.
+- Role CRUD requires `MANAGE_ROLES` and the position hierarchy. Non-owner,
+  non-administrator actors cannot create, edit, delete, or assign a role at or
+  above their highest role position.
 - A member may rename only themselves. Renaming another member requires
-  `MANAGE_ROLES`; the owner holds it under the stub.
-- Moderation actions write an audit log.
+  `MANAGE_ROLES`.
+- Hidden channels look absent (`404`) and are omitted from list responses. Their
+  messages and events are not delivered.
+- Role create/update/delete and CLI role assignment write `audit_log` rows.
+  There is no audit API in the pinned contract.
+- Moderation endpoints (kick/ban/timeout) and `member.remove` are not
+  implemented because the pinned contract does not define them. `banned_until`
+  remains enforced by authentication for out-of-band bans.
 
 ## Database and files
 
@@ -94,12 +103,13 @@ protecting a fully compromised host.
   with `4003`.
 - Resume tokens are random, single-use, hashed in memory, and expire. They are
   bearer credentials for replaying private events and are never logged.
-- Authorize every dispatch at enqueue and replay time. N04 presence and N06
-  member events are nest-scoped; N05 message events are published to all members
-  under the temporary permission stub. N07 must filter channel-scoped events by
-  `VIEW_CHANNEL` and re-check replay audiences.
+- Authorize every dispatch at enqueue and replay time. N04 presence, N06 member
+  events, and N07 role events are nest-scoped. N05 message events are
+  channel-scoped: the gateway checks `VIEW_CHANNEL` before live delivery and
+  re-checks the resuming member's viewable set before replay.
 - Member events contain public profile fields only; never public keys, tokens, or
   moderation internals.
+- Role events contain role metadata only; no member secrets.
 - Close slow clients instead of queueing unbounded output.
 - Shutdown closes sessions with `4011` before SQLite closes.
 - See `docs/gateway.md`.
