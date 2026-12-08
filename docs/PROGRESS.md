@@ -34,7 +34,7 @@ Updated: 2026-12-08 by OpenCode (N02 identity and auth)
   - No session-management/revocation API. Logout revokes only the presented refresh token; a family is revoked when reuse is detected or the family row is removed manually.
   - `X-RateLimit-Limit`/`Remaining`/`Reset` headers are not emitted (protocol SHOULD, not MUST). `Retry-After` and `details.retry_after` are emitted.
   - Access-token `exp` is whole Unix seconds, so the effective lifetime can be up to one second shorter than the configured TTL.
-  - GitHub remote `origin` is configured and `main` was pushed through N02. The CI run for this push was not inspected in this session.
+  - GitHub remote `origin` is configured and `main` was pushed through N02. CI run `48140366694` passed (`make check` on Ubuntu with Go 1.27.x).
 - **Next task:** materialize `plans/03-rooms-channels.md`, then start N03 task 1. N03 owns rooms, channels, ordering, default bootstrap, and owner-only CRUD. Reuse the auth principal and error envelope; do not add auth fields.
 - **Traps:**
   - `data/nest_ed25519.key` is the nest identity/flock key. `data/auth_ed25519.key` signs access JWTs. They are distinct; never use one for the other.
@@ -87,7 +87,7 @@ Updated: 2026-12-08 by OpenCode (N02 identity and auth)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present, not yet run remotely |
+| CI | workflow present; N02 run passed on `main` |
 | Completed chunks | N01, N02 |
 | Next chunk file | `plans/03-rooms-channels.md` not materialized |
 
