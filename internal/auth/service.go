@@ -250,6 +250,14 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 		s.audit(ctx, requestID, "register", "failure", "", "registration_closed")
 		return TokenPair{}, registrationClosed()
 	}
+	if err := s.allow(source, "register", s.registrationLimitPerHour, time.Hour); err != nil {
+		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
+		return TokenPair{}, err
+	}
+	if err := s.allowKey(input.PublicKey, "register", s.registrationLimitPerHour, time.Hour); err != nil {
+		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
+		return TokenPair{}, err
+	}
 	var inviteHash []byte
 	if s.inviteRequired {
 		code := invite.Normalize(input.InviteCode)
@@ -258,14 +266,6 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 			return TokenPair{}, registrationClosed()
 		}
 		inviteHash = invite.Hash(code)
-	}
-	if err := s.allow(source, "register", s.registrationLimitPerHour, time.Hour); err != nil {
-		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
-		return TokenPair{}, err
-	}
-	if err := s.allowKey(input.PublicKey, "register", s.registrationLimitPerHour, time.Hour); err != nil {
-		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
-		return TokenPair{}, err
 	}
 	if !ed25519.Verify(publicKey, canonicalAuthBytes(s.nestID, input.Challenge), signature) {
 		s.audit(ctx, requestID, "register", "failure", "", "invalid_signature")

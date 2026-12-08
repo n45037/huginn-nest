@@ -173,6 +173,22 @@ func TestClosedModeRejectsInvite(t *testing.T) {
 	}
 }
 
+func TestInviteModeRateLimitsMissingCodes(t *testing.T) {
+	env := newTestEnv(t, false, func(cfg *Config) {
+		cfg.InviteRequired = true
+		cfg.RegistrationLimitPerHour = 1
+	})
+
+	_, err := registerWithCode(t, env, env.private, env.public, "ada", "")
+	if !IsCode(err, "registration_closed") {
+		t.Fatalf("first missing invite = %v, want registration_closed", err)
+	}
+	_, err = registerWithCode(t, env, env.private, env.public, "ada", "")
+	if !IsCode(err, "rate_limited") {
+		t.Fatalf("second missing invite = %v, want rate_limited", err)
+	}
+}
+
 func TestAuthConfigRejectsOpenAndInvite(t *testing.T) {
 	_, err := New(Config{
 		NestID:           "nst_01ARZ3NDEKTSV4RRFFQ69G5FAV",
