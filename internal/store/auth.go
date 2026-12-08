@@ -70,6 +70,10 @@ type NewUser struct {
 	Challenge   string
 	NestID      string
 	Now         time.Time
+	// InviteHash is the SHA-256 digest of the redeemed invite code. A non-empty
+	// value consumes one use of a matching active invite in the registration
+	// transaction.
+	InviteHash []byte
 }
 
 // AuthChallenge is a single-use challenge bound to a public key and nest.
@@ -212,6 +216,28 @@ func (s *Store) RegisterUser(ctx context.Context, input NewUser) (User, error) {
 	}
 	if affected != 1 {
 		return User{}, ErrChallengeExpired
+	}
+
+	// Consume the invite before revealing whether the key or username is
+	// already present. Any later failure rolls this back with the transaction.
+	if len(input.InviteHash) > 0 {
+		result, err := tx.ExecContext(ctx, `
+			UPDATE invites
+			SET uses = uses + 1
+			WHERE code_hash = ? AND revoked_at IS NULL
+			  AND (expires_at IS NULL OR expires_at > ?)
+			  AND (max_uses = 0 OR uses < max_uses)
+		`, input.InviteHash, protocol.FormatTimestamp(input.Now))
+		if err != nil {
+			return User{}, fmt.Errorf("consume invite: %w", err)
+		}
+		used, err := result.RowsAffected()
+		if err != nil {
+			return User{}, fmt.Errorf("invite rows affected: %w", err)
+		}
+		if used != 1 {
+			return User{}, ErrInvalidInvite
+		}
 	}
 
 	var bannedUntil sql.NullString

@@ -19,7 +19,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -47,33 +46,47 @@ func main() {
 }
 
 func run(args []string) int {
-	fs := flag.NewFlagSet("nest", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	if err := fs.Parse(args); err != nil {
-		return 2
+	command := "serve"
+	if len(args) > 0 {
+		command = args[0]
+		args = args[1:]
 	}
 
-	rest := fs.Args()
-	command := "serve"
-	if len(rest) > 0 {
-		command = rest[0]
-		if len(rest) > 1 {
-			fmt.Fprintf(os.Stderr, "nest: unexpected arguments: %v\n", rest[1:])
+	switch command {
+	case "serve":
+		if len(args) > 0 {
+			fmt.Fprintf(os.Stderr, "nest: unexpected arguments: %v\n", args)
 			return 2
 		}
-	}
-
-	if command == "version" {
+		return serveCommand()
+	case "version":
+		if len(args) > 0 {
+			fmt.Fprintf(os.Stderr, "nest version: unexpected arguments: %v\n", args)
+			return 2
+		}
 		if _, err := fmt.Fprintln(os.Stdout, version.Version); err != nil {
 			return 1
 		}
 		return 0
-	}
-	if command != "serve" {
-		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, version)\n", command)
+	case "invite":
+		return inviteCommand(args)
+	case "help", "-h", "--help":
+		printUsage(os.Stdout)
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, version)\n", command)
 		return 2
 	}
+}
 
+func printUsage(out *os.File) {
+	_, _ = fmt.Fprintln(out, `usage:
+  nest [serve]              start the nest
+  nest invite <command>     manage invites (create, list, revoke)
+  nest version              print the build version`)
+}
+
+func serveCommand() int {
 	cfg, err := config.Load(os.Getenv("HUGINN_CONFIG"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "nest: %v\n", err)
