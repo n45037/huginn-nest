@@ -1,23 +1,41 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"log/slog"
+
+	"github.com/huginn/huginn-nest/internal/version"
 )
+
+type pingerFunc func(context.Context) error
+
+func (f pingerFunc) Ping(ctx context.Context) error { return f(ctx) }
+
+func newTestAppWithStore(t *testing.T, store Pinger) *fiber.App {
+	t.Helper()
+	return New(Options{
+		NestID:       "nst_01TESTNESTID0000000000000",
+		Name:         "Test Nest",
+		Description:  "A test nest.",
+		PublicKey:    "test-public-key",
+		Version:      "test-version",
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Store:        store,
+		ReadyTimeout: time.Second,
+	})
+}
 
 func newTestApp(t *testing.T) *fiber.App {
 	t.Helper()
-	return New(Options{
-		Name:        "Test Nest",
-		Description: "A test nest.",
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
+	return newTestAppWithStore(t, nil)
 }
 
 func closeResponse(t *testing.T, body io.Closer) {
@@ -67,6 +85,217 @@ func TestRequestIDIsReused(t *testing.T) {
 
 	if got := resp.Header.Get("X-Request-ID"); got != "test-request-id" {
 		t.Errorf("X-Request-ID = %q, want test-request-id", got)
+	}
+}
+
+func TestReadyz(t *testing.T) {
+	tests := []struct {
+		name       string
+		store      Pinger
+		wantStatus int
+		wantBody   string
+	}{
+		{
+			name:       "database reachable",
+			store:      pingerFunc(func(context.Context) error { return nil }),
+			wantStatus: fiber.StatusOK,
+			wantBody:   "ready",
+		},
+		{
+			name:       "database unreachable",
+			store:      pingerFunc(func(context.Context) error { return context.DeadlineExceeded }),
+			wantStatus: fiber.StatusServiceUnavailable,
+			wantBody:   "unavailable",
+		},
+		{
+			name:       "no store configured",
+			store:      nil,
+			wantStatus: fiber.StatusServiceUnavailable,
+			wantBody:   "unavailable",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := newTestAppWithStore(t, tt.store)
+			resp, err := app.Test(httptest.NewRequest("GET", "/readyz", nil))
+			if err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			defer closeResponse(t, resp.Body)
+
+			if resp.StatusCode != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tt.wantStatus)
+			}
+
+			var body struct {
+				Status string `json:"status"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if body.Status != tt.wantBody {
+				t.Errorf("status = %q, want %q", body.Status, tt.wantBody)
+			}
+		})
+	}
+}
+
+func TestReadyzHonorsTimeout(t *testing.T) {
+	app := New(Options{
+		Name: "Test Nest",
+		Store: pingerFunc(func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}),
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ReadyTimeout: 20 * time.Millisecond,
+	})
+
+	resp, err := app.Test(httptest.NewRequest("GET", "/readyz", nil))
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer closeResponse(t, resp.Body)
+
+	if resp.StatusCode != fiber.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, fiber.StatusServiceUnavailable)
+	}
+}
+
+func TestWellKnown(t *testing.T) {
+	app := newTestApp(t)
+
+	resp, err := app.Test(httptest.NewRequest("GET", "/.well-known/huginn-nest.json", nil))
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer closeResponse(t, resp.Body)
+
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, fiber.StatusOK)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=300" {
+		t.Errorf("cache-control = %q", got)
+	}
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	wantFields := []string{
+		"nest_id", "name", "description", "icon", "version",
+		"api", "gateway", "features", "limits", "public_key",
+	}
+	if len(fields) != len(wantFields) {
+		t.Errorf("fields = %v, want exactly %v", mapKeys(fields), wantFields)
+	}
+	for _, field := range wantFields {
+		if _, ok := fields[field]; !ok {
+			t.Errorf("missing field %q", field)
+		}
+	}
+
+	var doc struct {
+		NestID      string          `json:"nest_id"`
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		Icon        *string         `json:"icon"`
+		Version     string          `json:"version"`
+		API         versionSet      `json:"api"`
+		Gateway     versionSet      `json:"gateway"`
+		Features    map[string]bool `json:"features"`
+		Limits      struct {
+			MessageLength   int   `json:"message_length"`
+			AttachmentBytes int64 `json:"attachment_bytes"`
+			Channels        int   `json:"channels"`
+		} `json:"limits"`
+		PublicKey string `json:"public_key"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode document: %v", err)
+	}
+
+	if doc.NestID != "nst_01TESTNESTID0000000000000" {
+		t.Errorf("nest_id = %q", doc.NestID)
+	}
+	if doc.Name != "Test Nest" {
+		t.Errorf("name = %q", doc.Name)
+	}
+	if doc.Icon != nil {
+		t.Errorf("icon = %v, want null", *doc.Icon)
+	}
+	if doc.Version != "test-version" {
+		t.Errorf("version = %q", doc.Version)
+	}
+	if len(doc.API.Versions) != 1 || doc.API.Versions[0] != version.APIVersion {
+		t.Errorf("api versions = %v", doc.API.Versions)
+	}
+	if len(doc.Gateway.Versions) != 1 || doc.Gateway.Versions[0] != version.GatewayVersion {
+		t.Errorf("gateway versions = %v", doc.Gateway.Versions)
+	}
+	if doc.PublicKey != "test-public-key" {
+		t.Errorf("public_key = %q", doc.PublicKey)
+	}
+
+	wantFeatures := []string{"text", "voice", "video", "attachments", "lua", "retention"}
+	if len(doc.Features) != len(wantFeatures) {
+		t.Errorf("features = %v, want exactly %v", doc.Features, wantFeatures)
+	}
+	for _, feature := range wantFeatures {
+		enabled, ok := doc.Features[feature]
+		if !ok {
+			t.Errorf("features missing %q", feature)
+		}
+		if enabled {
+			t.Errorf("feature %q is true in N01, want false", feature)
+		}
+	}
+
+	if doc.Limits.MessageLength != draftMaxMessageLength {
+		t.Errorf("message_length = %d", doc.Limits.MessageLength)
+	}
+	if doc.Limits.AttachmentBytes != draftMaxAttachmentBytes {
+		t.Errorf("attachment_bytes = %d", doc.Limits.AttachmentBytes)
+	}
+	if doc.Limits.Channels != draftMaxChannels {
+		t.Errorf("channels = %d", doc.Limits.Channels)
+	}
+}
+
+func TestNestInfoMatchesWellKnown(t *testing.T) {
+	app := newTestApp(t)
+
+	wellKnown, err := app.Test(httptest.NewRequest("GET", "/.well-known/huginn-nest.json", nil))
+	if err != nil {
+		t.Fatalf("well-known request: %v", err)
+	}
+	defer closeResponse(t, wellKnown.Body)
+	wellKnownBody, err := io.ReadAll(wellKnown.Body)
+	if err != nil {
+		t.Fatalf("read well-known: %v", err)
+	}
+
+	info, err := app.Test(httptest.NewRequest("GET", "/api/v1/nest", nil))
+	if err != nil {
+		t.Fatalf("nest request: %v", err)
+	}
+	defer closeResponse(t, info.Body)
+	infoBody, err := io.ReadAll(info.Body)
+	if err != nil {
+		t.Fatalf("read nest info: %v", err)
+	}
+
+	if info.StatusCode != fiber.StatusOK {
+		t.Fatalf("status = %d, want %d", info.StatusCode, fiber.StatusOK)
+	}
+	if string(infoBody) != string(wellKnownBody) {
+		t.Errorf("nest info differs from well-known:\n%s\n%s", infoBody, wellKnownBody)
 	}
 }
 
@@ -127,4 +356,12 @@ func TestPanicIsRecovered(t *testing.T) {
 	if strings.Contains(body.Error.Message, "boom") {
 		t.Errorf("internal error leaked panic detail: %q", body.Error.Message)
 	}
+}
+
+func mapKeys(m map[string]json.RawMessage) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	return keys
 }

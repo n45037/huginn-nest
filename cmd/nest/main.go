@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/config"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
+	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
 	"github.com/huginn/huginn-nest/migrations"
@@ -106,10 +108,21 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		"created_at", nest.CreatedAt.Format(time.RFC3339),
 	)
 
+	keypair, err := nestkey.LoadOrCreate(filepath.Join(cfg.DataDir, "nest_ed25519.key"))
+	if err != nil {
+		logger.Error("nest key unavailable", "error", err)
+		return 1
+	}
+
 	app := nesthttp.New(nesthttp.Options{
-		Name:         cfg.Name,
-		Description:  cfg.Description,
-		Logger:       logger,
+		NestID:      nest.ID,
+		Name:        nest.Name,
+		Description: nest.Description,
+		PublicKey:   keypair.PublicKeyBase64(),
+		Version:     version.Version,
+		Logger:      logger,
+		Store:       st,
+
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),
 		IdleTimeout:  cfg.IdleTimeout.Std(),
