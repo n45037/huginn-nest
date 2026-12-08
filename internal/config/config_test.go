@@ -1,0 +1,179 @@
+package config
+
+import (
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeConfig(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "nest.toml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	return path
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	if cfg.Port != 8080 {
+		t.Errorf("port = %d, want 8080", cfg.Port)
+	}
+	if cfg.Address() != "0.0.0.0:8080" {
+		t.Errorf("address = %q", cfg.Address())
+	}
+	if cfg.DataDir != "./data" {
+		t.Errorf("data dir = %q, want ./data", cfg.DataDir)
+	}
+	if cfg.DatabasePath() != filepath.Join("./data", "nest.db") {
+		t.Errorf("database path = %q", cfg.DatabasePath())
+	}
+	if cfg.ShutdownTimeout.Std() != 10*time.Second {
+		t.Errorf("shutdown timeout = %s", cfg.ShutdownTimeout.Std())
+	}
+	if cfg.LogFormat != "text" {
+		t.Errorf("log format = %q", cfg.LogFormat)
+	}
+}
+
+func TestLoadFileAndEnvOverride(t *testing.T) {
+	path := writeConfig(t, `
+env = "test"
+host = "127.0.0.1"
+port = 9000
+name = "File Nest"
+description = "From the file."
+data_dir = "/var/lib/file-nest"
+db_max_conns = 2
+db_busy_timeout = "2s"
+shutdown_timeout = "3s"
+log_level = "debug"
+log_format = "json"
+`)
+	t.Setenv("HUGINN_PORT", "9100")
+	t.Setenv("HUGINN_NAME", "Env Nest")
+	t.Setenv("HUGINN_LOG_LEVEL", "warn")
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	if cfg.Port != 9100 {
+		t.Errorf("port = %d, want env override 9100", cfg.Port)
+	}
+	if cfg.Name != "Env Nest" {
+		t.Errorf("name = %q, want env override", cfg.Name)
+	}
+	if cfg.Env != "test" {
+		t.Errorf("env = %q, want file value", cfg.Env)
+	}
+	if cfg.Description != "From the file." {
+		t.Errorf("description = %q, want file value", cfg.Description)
+	}
+	if cfg.DataDir != "/var/lib/file-nest" {
+		t.Errorf("data dir = %q, want file value", cfg.DataDir)
+	}
+	if cfg.DBBusyTimeout.Std() != 2*time.Second {
+		t.Errorf("db busy timeout = %s", cfg.DBBusyTimeout.Std())
+	}
+	if cfg.ShutdownTimeout.Std() != 3*time.Second {
+		t.Errorf("shutdown timeout = %s", cfg.ShutdownTimeout.Std())
+	}
+	level, err := ParseLogLevel(cfg.LogLevel)
+	if err != nil || level != slog.LevelWarn {
+		t.Errorf("log level = %v, %v", level, err)
+	}
+}
+
+func TestLoadRejectsMissingFile(t *testing.T) {
+	if _, err := Load(filepath.Join(t.TempDir(), "missing.toml")); err == nil {
+		t.Fatal("expected error for missing config file")
+	}
+}
+
+func TestLoadRejectsInvalidEnv(t *testing.T) {
+	t.Setenv("HUGINN_PORT", "not-a-number")
+
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "HUGINN_PORT") {
+		t.Fatalf("error = %v, want HUGINN_PORT error", err)
+	}
+}
+
+func TestLoadRejectsInvalidDuration(t *testing.T) {
+	t.Setenv("HUGINN_SHUTDOWN_TIMEOUT", "soon")
+
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "HUGINN_SHUTDOWN_TIMEOUT") {
+		t.Fatalf("error = %v, want HUGINN_SHUTDOWN_TIMEOUT error", err)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	valid := Defaults()
+
+	tests := []struct {
+		name   string
+		mutate func(*Config)
+		want   string
+	}{
+		{
+			name:   "invalid port",
+			mutate: func(c *Config) { c.Port = 70000 },
+			want:   "port",
+		},
+		{
+			name:   "empty name",
+			mutate: func(c *Config) { c.Name = "  " },
+			want:   "name",
+		},
+		{
+			name:   "long description",
+			mutate: func(c *Config) { c.Description = strings.Repeat("x", 501) },
+			want:   "description",
+		},
+		{
+			name:   "empty data dir",
+			mutate: func(c *Config) { c.DataDir = " " },
+			want:   "data_dir",
+		},
+		{
+			name:   "invalid db max conns",
+			mutate: func(c *Config) { c.DBMaxConns = 0 },
+			want:   "db_max_conns",
+		},
+		{
+			name:   "invalid log level",
+			mutate: func(c *Config) { c.LogLevel = "verbose" },
+			want:   "log_level",
+		},
+		{
+			name:   "invalid log format",
+			mutate: func(c *Config) { c.LogFormat = "xml" },
+			want:   "log_format",
+		},
+		{
+			name:   "non-positive shutdown timeout",
+			mutate: func(c *Config) { c.ShutdownTimeout = 0 },
+			want:   "shutdown_timeout",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := valid
+			tt.mutate(&cfg)
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want mention of %q", err, tt.want)
+			}
+		})
+	}
+}

@@ -1,0 +1,196 @@
+// Package config loads nest configuration from an optional TOML file and
+// HUGINN_* environment overrides.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// Duration is a time.Duration that decodes from TOML strings such as "30s".
+type Duration time.Duration
+
+// UnmarshalText implements encoding.TextUnmarshaler for TOML decoding.
+func (d *Duration) UnmarshalText(text []byte) error {
+	v, err := time.ParseDuration(string(text))
+	if err != nil {
+		return fmt.Errorf("invalid duration %q: %w", text, err)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// Std returns the value as a time.Duration.
+func (d Duration) Std() time.Duration {
+	return time.Duration(d)
+}
+
+// Config is the complete nest configuration.
+type Config struct {
+	Env             string   `toml:"env"`
+	Host            string   `toml:"host"`
+	Port            int      `toml:"port"`
+	Name            string   `toml:"name"`
+	Description     string   `toml:"description"`
+	DataDir         string   `toml:"data_dir"`
+	DBMaxConns      int      `toml:"db_max_conns"`
+	DBBusyTimeout   Duration `toml:"db_busy_timeout"`
+	ShutdownTimeout Duration `toml:"shutdown_timeout"`
+	ReadTimeout     Duration `toml:"read_timeout"`
+	WriteTimeout    Duration `toml:"write_timeout"`
+	IdleTimeout     Duration `toml:"idle_timeout"`
+	LogLevel        string   `toml:"log_level"`
+	LogFormat       string   `toml:"log_format"`
+}
+
+// Defaults returns the baseline configuration used before TOML and environment
+// values are applied.
+func Defaults() Config {
+	return Config{
+		Env:             "development",
+		Host:            "0.0.0.0",
+		Port:            8080,
+		Name:            "Huginn Nest",
+		Description:     "A self-hosted Huginn community.",
+		DataDir:         "./data",
+		DBMaxConns:      4,
+		DBBusyTimeout:   Duration(5 * time.Second),
+		ShutdownTimeout: Duration(10 * time.Second),
+		ReadTimeout:     Duration(10 * time.Second),
+		WriteTimeout:    Duration(10 * time.Second),
+		IdleTimeout:     Duration(60 * time.Second),
+		LogLevel:        "info",
+		LogFormat:       "text",
+	}
+}
+
+// Load builds a configuration from defaults, an optional TOML file, and
+// HUGINN_* environment variables, in that order. An empty path skips the file.
+func Load(path string) (Config, error) {
+	cfg := Defaults()
+
+	if path != "" {
+		if _, err := toml.DecodeFile(path, &cfg); err != nil {
+			return Config{}, fmt.Errorf("load config %s: %w", path, err)
+		}
+	}
+
+	if err := applyEnv(&cfg); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func applyEnv(cfg *Config) error {
+	var errs []error
+
+	setString := func(key string, dst *string) {
+		if v, ok := os.LookupEnv(key); ok {
+			*dst = v
+		}
+	}
+	setInt := func(key string, dst *int) {
+		v, ok := os.LookupEnv(key)
+		if !ok {
+			return
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s must be an integer: %w", key, err))
+			return
+		}
+		*dst = n
+	}
+	setDuration := func(key string, dst *Duration) {
+		v, ok := os.LookupEnv(key)
+		if !ok {
+			return
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s must be a duration such as 30s: %w", key, err))
+			return
+		}
+		*dst = Duration(d)
+	}
+
+	setString("HUGINN_ENV", &cfg.Env)
+	setString("HUGINN_HOST", &cfg.Host)
+	setInt("HUGINN_PORT", &cfg.Port)
+	setString("HUGINN_NAME", &cfg.Name)
+	setString("HUGINN_DESCRIPTION", &cfg.Description)
+	setString("HUGINN_DATA_DIR", &cfg.DataDir)
+	setInt("HUGINN_DB_MAX_CONNS", &cfg.DBMaxConns)
+	setDuration("HUGINN_DB_BUSY_TIMEOUT", &cfg.DBBusyTimeout)
+	setDuration("HUGINN_SHUTDOWN_TIMEOUT", &cfg.ShutdownTimeout)
+	setDuration("HUGINN_READ_TIMEOUT", &cfg.ReadTimeout)
+	setDuration("HUGINN_WRITE_TIMEOUT", &cfg.WriteTimeout)
+	setDuration("HUGINN_IDLE_TIMEOUT", &cfg.IdleTimeout)
+	setString("HUGINN_LOG_LEVEL", &cfg.LogLevel)
+	setString("HUGINN_LOG_FORMAT", &cfg.LogFormat)
+
+	return errors.Join(errs...)
+}
+
+// Validate rejects configurations the server cannot safely run with.
+func (c Config) Validate() error {
+	var errs []error
+
+	if c.Port < 1 || c.Port > 65535 {
+		errs = append(errs, fmt.Errorf("port must be between 1 and 65535, got %d", c.Port))
+	}
+	if strings.TrimSpace(c.Name) == "" {
+		errs = append(errs, errors.New("name must not be empty"))
+	}
+	if len(c.Name) > 100 {
+		errs = append(errs, errors.New("name must be at most 100 characters"))
+	}
+	if len(c.Description) > 500 {
+		errs = append(errs, errors.New("description must be at most 500 characters"))
+	}
+	if strings.TrimSpace(c.DataDir) == "" {
+		errs = append(errs, errors.New("data_dir must not be empty"))
+	}
+	if c.DBMaxConns < 1 || c.DBMaxConns > 32 {
+		errs = append(errs, errors.New("db_max_conns must be between 1 and 32"))
+	}
+	if c.DBBusyTimeout <= 0 {
+		errs = append(errs, errors.New("db_busy_timeout must be positive"))
+	}
+	if c.ShutdownTimeout <= 0 {
+		errs = append(errs, errors.New("shutdown_timeout must be positive"))
+	}
+	if c.ReadTimeout < 0 || c.WriteTimeout < 0 || c.IdleTimeout < 0 {
+		errs = append(errs, errors.New("read, write, and idle timeouts must not be negative"))
+	}
+	if _, err := ParseLogLevel(c.LogLevel); err != nil {
+		errs = append(errs, err)
+	}
+	switch c.LogFormat {
+	case "text", "json":
+	default:
+		errs = append(errs, fmt.Errorf("log_format must be text or json, got %q", c.LogFormat))
+	}
+
+	return errors.Join(errs...)
+}
+
+// Address returns the host:port the server binds to.
+func (c Config) Address() string {
+	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+}
+
+// DatabasePath returns the SQLite database path inside the data directory.
+func (c Config) DatabasePath() string {
+	return filepath.Join(c.DataDir, "nest.db")
+}

@@ -1,0 +1,23 @@
+# Build output
+/bin/
+/nest
+
+# Local runtime data
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Local configuration and secrets
+/nest.toml
+.env
+.env.*
+!.env.example
+
+# Test and tooling artifacts
+*.test
+coverage.out
+/golangci-lint
+
+# OS noise
+.DS_Store

@@ -1,13 +1,13 @@
 # N01 — Foundation and meta
 
-Status: not started
+Status: in progress
 Goal: create a runnable Go/Fiber nest with SQLite, health and well-known endpoints, Docker packaging, CI, and the repo skeleton.
 Prerequisites: none. This is the first chunk.
 Read first: `AGENTS.md`, `docs/PLAN.md`, this file.
 
 ## Tasks (5 max)
 
-- [ ] **Task 1 — Go module and Fiber app.** Initialize the module, create `cmd/nest`, load TOML + env config, set up `log/slog`, add request IDs, recover middleware, and graceful shutdown. Bind to a configurable host/port.
+- [x] **Task 1 — Go module and Fiber app.** Initialize the module, create `cmd/nest`, load TOML + env config, set up `log/slog`, add request IDs, recover middleware, and graceful shutdown. Bind to a configurable host/port.
 - [ ] **Task 2 — SQLite and migrations.** Open SQLite with `modernc.org/sqlite`, WAL, `busy_timeout`, `foreign_keys=ON`, and `auto_vacuum=INCREMENTAL` at creation. Add embedded forward-only migrations, a store interface, and the initial `nest_meta` and `nest_stats` tables.
 - [ ] **Task 3 — Meta endpoints.** Implement `/.well-known/huginn-nest.json`, `/healthz`, `/readyz`, and `/api/v1/nest`. Include nest ID, name, version, API/gateway versions, features, limits, and public key. Do not invent fields outside the protocol draft.
 - [ ] **Task 4 — Packaging.** Add a multi-stage `Dockerfile`, `compose.yaml` with a persistent data volume, `.env.example`, and a short deployment note covering the data directory, backup, and reverse proxy/TLS.
