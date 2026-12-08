@@ -1,0 +1,19 @@
+# Example nest configuration. Copy to nest.toml for local development and set
+# HUGINN_CONFIG=nest.toml. Environment variables (HUGINN_*) override TOML.
+env = "development"
+host = "0.0.0.0"
+port = 8080
+name = "Huginn Nest"
+description = "A self-hosted Huginn community."
+data_dir = "./data"
+
+db_max_conns = 4
+db_busy_timeout = "5s"
+
+shutdown_timeout = "10s"
+read_timeout = "10s"
+write_timeout = "10s"
+idle_timeout = "60s"
+
+log_level = "info"
+log_format = "text"

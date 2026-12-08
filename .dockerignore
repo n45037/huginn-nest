@@ -1,0 +1,17 @@
+.git
+.gitignore
+.github
+.env
+.env.*
+/bin
+/nest
+/nest.toml
+/data
+*.db
+*.db-wal
+*.db-shm
+*.test
+coverage.out
+docs
+plans
+spec

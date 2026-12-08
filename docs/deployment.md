@@ -1,0 +1,137 @@
+# Deployment — Huginn Nest
+
+The nest is one Go binary plus a data directory. SQLite stores all state, and
+the Ed25519 nest key lives beside it. TLS is terminated by a reverse proxy; the
+binary serves plain HTTP on a private interface.
+
+## Local compose
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+curl -fsS localhost:8080/healthz
+curl -fsS localhost:8080/readyz
+curl -fsS localhost:8080/.well-known/huginn-nest.json
+```
+
+The stack has one `nest` service. State lives in the `nest-data` volume, mounted
+at `/data`. The container runs as an unprivileged `nest` user. The default
+values in `.env.example` are development-only.
+
+Without Docker:
+
+```bash
+go run ./cmd/nest serve
+```
+
+The binary creates `./data` with mode 0700 and the database, WAL, SHM, and nest
+key with mode 0600.
+
+## Data directory
+
+```text
+data/
+  nest.db              SQLite database (WAL, incremental auto-vacuum)
+  nest.db-wal          WAL file while the server runs
+  nest.db-shm          shared-memory index while the server runs
+  nest_ed25519.key     nest identity key, PKCS#8 DER, mode 0600
+  attachments/         future attachment storage
+```
+
+Back up the whole directory. Never commit it, copy it into the image, or expose
+it through the reverse proxy. Losing `nest_ed25519.key` changes this nest's
+identity; losing `nest.db` loses the community.
+
+## Backup and restore
+
+Online backup (server running, recommended):
+
+```bash
+mkdir -p backups
+sqlite3 data/nest.db ".backup 'backups/nest-$(date +%Y%m%d-%H%M%S).db'"
+cp -p data/nest_ed25519.key backups/
+```
+
+A plain `cp` of `nest.db` while the server is running can miss WAL content. If
+you copy files manually, stop the server first:
+
+```bash
+docker compose stop nest
+tar -C data -czf "backups/nest-$(date +%Y%m%d-%H%M%S).tar.gz" .
+docker compose start nest
+```
+
+Restore into an empty data directory while the server is stopped:
+
+```bash
+docker compose down
+# Replace the volume contents with the backup, preserving 0600 on the key.
+docker compose up -d
+```
+
+Test restores regularly. Keep backups outside the repository and encrypt them
+at rest.
+
+## Upgrades and migrations
+
+Embedded migrations are forward-only and run automatically at startup before
+the HTTP listener starts. Never edit an applied migration; add a new file.
+
+1. Back up the data directory.
+2. Replace the binary or image with the new version.
+3. Start the nest and confirm `/readyz` and the startup logs.
+4. Rollback means stopping the nest, restoring the backup, and running the
+   previous binary. There are no down migrations.
+
+Migration `0001_init` creates the database with `auto_vacuum=INCREMENTAL`. The
+nest refuses to start if an existing database was created without it. Convert a
+legacy database once while the server is stopped:
+
+```bash
+sqlite3 data/nest.db "PRAGMA auto_vacuum=INCREMENTAL; VACUUM;"
+```
+
+`VACUUM` can take a long time and needs free disk space; it is an explicit admin
+action, never part of a request.
+
+## TLS and reverse proxy
+
+Terminate TLS at Caddy, nginx, or another proxy and forward to the nest's
+loopback or private address. Example Caddy site block:
+
+```caddyfile
+nest.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Requirements:
+
+- HTTPS only for the public listener; redirect plain HTTP at the proxy.
+- Set request and response size limits at the proxy as well as in the app.
+- Forward WebSocket upgrades; the gateway shares the HTTP listener.
+- Do not expose the data directory, SQLite, or admin surfaces publicly.
+- Keep the proxy and container security patches current.
+
+## Operations
+
+- Health: `/healthz` is liveness and does not touch SQLite; `/readyz` pings the
+  database and returns `503` when it is unreachable.
+- Logs: JSON in production via `HUGINN_LOG_FORMAT=json`. Request logs include
+  method, path, status, duration, and request ID, never tokens, bodies, query
+  strings, or IP addresses.
+- Shutdown: SIGTERM drains requests for up to `shutdown_timeout`, then closes
+  the database.
+- Configuration: TOML via `HUGINN_CONFIG`, overridden by `HUGINN_*` environment
+  variables. Keep secrets out of committed files.
+
+## Production checklist
+
+- [ ] Set `HUGINN_ENV=production` and `HUGINN_LOG_FORMAT=json`.
+- [ ] Terminate TLS at the proxy and bind the nest to a private interface.
+- [ ] Verify the data directory is 0700 and files inside are 0600.
+- [ ] Schedule encrypted backups of the data directory and test a restore.
+- [ ] Back up before every upgrade; confirm migrations applied cleanly.
+- [ ] Monitor disk space; future retention and attachment chunks reclaim it.
+- [ ] Confirm no `.env`, `nest.toml`, database, or key file is committed.
