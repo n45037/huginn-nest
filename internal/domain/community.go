@@ -66,7 +66,7 @@ type CommunityStore interface {
 
 	BootstrapCommunity(ctx context.Context, room store.Room, channels []store.Channel, now time.Time) (bool, error)
 
-	CreateMessage(ctx context.Context, message store.Message, mentionIDs []string) (store.Message, error)
+	CreateMessage(ctx context.Context, message store.Message, mentionIDs, attachmentIDs []string) (store.Message, error)
 	MessageByID(ctx context.Context, messageID string) (store.Message, error)
 	MessageByAuthorNonce(ctx context.Context, authorID, nonce string) (store.Message, error)
 	UpdateMessage(ctx context.Context, messageID, content string, embeds json.RawMessage, mentionEveryone bool, mentionIDs []string, editedAt time.Time) error

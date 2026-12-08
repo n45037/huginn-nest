@@ -40,7 +40,7 @@ func newTestMessage(t *testing.T, st *Store, channelID, authorID, content, nonce
 		Embeds:    json.RawMessage(`[]`),
 		Nonce:     nonce,
 		CreatedAt: at,
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		t.Fatalf("CreateMessage: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestMessageStoreCRUDAndNonce(t *testing.T) {
 		Embeds:    json.RawMessage(`[{"type":"gif","url":"https://example.test/a.gif"}]`),
 		Nonce:     "nonce-0000000000001",
 		CreatedAt: communityTestNow,
-	}, []string{mention.ID})
+	}, []string{mention.ID}, nil)
 	if err != nil {
 		t.Fatalf("CreateMessage: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestMessageStoreCRUDAndNonce(t *testing.T) {
 		Embeds:    json.RawMessage(`[]`),
 		Nonce:     "nonce-0000000000001",
 		CreatedAt: communityTestNow.Add(time.Second),
-	}, nil)
+	}, nil, nil)
 	if !errors.Is(err, ErrNonceExists) {
 		t.Fatalf("duplicate nonce error = %v", err)
 	}

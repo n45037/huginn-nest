@@ -18,6 +18,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -210,6 +211,60 @@ func TestFileDeletionQueue(t *testing.T) {
 	due, _ = st.DueFileDeletions(ctx, authTestNow.Add(2*time.Minute), 10)
 	if len(due) != 0 {
 		t.Fatalf("due after complete = %+v", due)
+	}
+}
+
+func TestCreateMessageAttachesFiles(t *testing.T) {
+	st := openMigratedStore(t)
+	ctx := context.Background()
+	user := seedMember(t, st, testPublicKey("attach-message-user"), "attachmessage", authTestNow)
+	_, channel := testChannel(t, st, "attach-message")
+	attachment := testAttachment(t, st, channel.ID, user.ID, "", "message-key", authTestNow)
+
+	messageID, _ := id.New("msg")
+	_, err := st.CreateMessage(ctx, Message{
+		ID:        messageID,
+		ChannelID: channel.ID,
+		AuthorID:  user.ID,
+		Content:   "",
+		Embeds:    json.RawMessage(`[]`),
+		Nonce:     "nonce-attach-message",
+		CreatedAt: authTestNow,
+	}, nil, []string{attachment.ID})
+	if err != nil {
+		t.Fatalf("CreateMessage: %v", err)
+	}
+
+	claimed, err := st.AttachmentByID(ctx, attachment.ID)
+	if err != nil {
+		t.Fatalf("AttachmentByID: %v", err)
+	}
+	if claimed.MessageID == nil || *claimed.MessageID != messageID {
+		t.Fatalf("claimed attachment = %+v", claimed)
+	}
+	loaded, err := st.MessageByID(ctx, messageID)
+	if err != nil {
+		t.Fatalf("MessageByID: %v", err)
+	}
+	if len(loaded.Attachments) != 1 || loaded.Attachments[0].ID != attachment.ID {
+		t.Fatalf("message attachments = %+v", loaded.Attachments)
+	}
+
+	reusedID, _ := id.New("msg")
+	_, err = st.CreateMessage(ctx, Message{
+		ID:        reusedID,
+		ChannelID: channel.ID,
+		AuthorID:  user.ID,
+		Content:   "reuse",
+		Embeds:    json.RawMessage(`[]`),
+		Nonce:     "nonce-attach-reuse",
+		CreatedAt: authTestNow,
+	}, nil, []string{attachment.ID})
+	if !errors.Is(err, ErrAttachmentUnavailable) {
+		t.Fatalf("reuse error = %v, want ErrAttachmentUnavailable", err)
+	}
+	if _, err := st.MessageByAuthorNonce(ctx, user.ID, "nonce-attach-reuse"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("failed message was not rolled back: %v", err)
 	}
 }
 

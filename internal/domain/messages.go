@@ -35,13 +35,15 @@ import (
 const (
 	maxMessageLength = 4000
 	maxEmbeds        = 10
+	maxAttachments   = 10
 )
 
 var (
-	messageIDPattern = regexp.MustCompile(`^msg_[0-9A-HJKMNP-TV-Z]{26}$`)
-	noncePattern     = regexp.MustCompile(`^[ -~]{16,128}$`)
-	embedTypePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	mentionPattern   = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_.-])@([a-z0-9](?:[a-z0-9_.-]{0,30}[a-z0-9])?)`)
+	messageIDPattern    = regexp.MustCompile(`^msg_[0-9A-HJKMNP-TV-Z]{26}$`)
+	attachmentIDPattern = regexp.MustCompile(`^att_[0-9A-HJKMNP-TV-Z]{26}$`)
+	noncePattern        = regexp.MustCompile(`^[ -~]{16,128}$`)
+	embedTypePattern    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	mentionPattern      = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_.-])@([a-z0-9](?:[a-z0-9_.-]{0,30}[a-z0-9])?)`)
 )
 
 // Embed is the v1 message embed shape. Unknown types are stored unchanged.
@@ -92,8 +94,9 @@ func (c *Community) CreateMessage(
 	if err := validateNonce(input.Nonce); err != nil {
 		return store.Message{}, false, err
 	}
-	if len(input.AttachmentIDs) > 0 {
-		return store.Message{}, false, InvalidField("attachment_ids", "attachments are not available yet")
+	attachmentIDs, err := validateAttachmentIDs(input.AttachmentIDs)
+	if err != nil {
+		return store.Message{}, false, err
 	}
 	content, err := normalizeMessageContent(input.Content)
 	if err != nil {
@@ -103,8 +106,8 @@ func (c *Community) CreateMessage(
 	if err != nil {
 		return store.Message{}, false, err
 	}
-	if strings.TrimSpace(content) == "" && len(embeds) == 0 {
-		return store.Message{}, false, InvalidField("content", "content or embeds are required")
+	if strings.TrimSpace(content) == "" && len(embeds) == 0 && len(attachmentIDs) == 0 {
+		return store.Message{}, false, InvalidField("content", "content, embeds, or attachments are required")
 	}
 	if input.ReplyTo != nil && !messageIDPattern.MatchString(*input.ReplyTo) {
 		return store.Message{}, false, InvalidField("reply_to", "must be a message ID with the msg_ prefix")
@@ -116,7 +119,7 @@ func (c *Community) CreateMessage(
 
 	existing, err := c.store.MessageByAuthorNonce(ctx, author.ID, input.Nonce)
 	if err == nil {
-		if sameMessage(existing, channelID, content, embedsJSON, input.ReplyTo) {
+		if sameMessage(existing, channelID, content, embedsJSON, input.ReplyTo, attachmentIDs) {
 			return existing, true, nil
 		}
 		return store.Message{}, false, NonceConflict(existing.ID)
@@ -161,21 +164,28 @@ func (c *Community) CreateMessage(
 		Author:          author,
 		Mentions:        mentions,
 	}
-	created, err := c.store.CreateMessage(ctx, message, mentionIDs)
+	created, err := c.store.CreateMessage(ctx, message, mentionIDs, attachmentIDs)
 	if errors.Is(err, store.ErrNonceExists) {
 		existing, lookupErr := c.store.MessageByAuthorNonce(ctx, author.ID, input.Nonce)
 		if lookupErr != nil {
 			return store.Message{}, false, Internal(lookupErr)
 		}
-		if sameMessage(existing, channelID, content, embedsJSON, input.ReplyTo) {
+		if sameMessage(existing, channelID, content, embedsJSON, input.ReplyTo, attachmentIDs) {
 			return existing, true, nil
 		}
 		return store.Message{}, false, NonceConflict(existing.ID)
 	}
+	if errors.Is(err, store.ErrAttachmentUnavailable) {
+		return store.Message{}, false, InvalidField("attachment_ids", "must refer to your unattached uploads in this channel")
+	}
 	if err != nil {
 		return store.Message{}, false, Internal(err)
 	}
-	return created, false, nil
+	hydrated, err := c.store.MessageByID(ctx, created.ID)
+	if err != nil {
+		return store.Message{}, false, Internal(err)
+	}
+	return hydrated, false, nil
 }
 
 // GetMessage returns a message in a channel.
@@ -389,6 +399,23 @@ func validateNonce(nonce string) error {
 	return nil
 }
 
+func validateAttachmentIDs(ids []string) ([]string, error) {
+	if len(ids) > maxAttachments {
+		return nil, InvalidField("attachment_ids", "must contain at most 10 IDs")
+	}
+	seen := make(map[string]struct{}, len(ids))
+	for _, attachmentID := range ids {
+		if !attachmentIDPattern.MatchString(attachmentID) {
+			return nil, InvalidField("attachment_ids", "must contain attachment IDs with the att_ prefix")
+		}
+		if _, ok := seen[attachmentID]; ok {
+			return nil, InvalidField("attachment_ids", "must be unique")
+		}
+		seen[attachmentID] = struct{}{}
+	}
+	return ids, nil
+}
+
 func validateMessageID(messageID string) error {
 	if !messageIDPattern.MatchString(messageID) {
 		return InvalidField("message_id", "must be a message ID with the msg_ prefix")
@@ -476,7 +503,7 @@ func validateHTTPSURL(raw string) error {
 	return nil
 }
 
-func sameMessage(existing store.Message, channelID, content string, embeds json.RawMessage, replyTo *string) bool {
+func sameMessage(existing store.Message, channelID, content string, embeds json.RawMessage, replyTo *string, attachmentIDs []string) bool {
 	if existing.ChannelID != channelID || existing.Content != content {
 		return false
 	}
@@ -485,10 +512,24 @@ func sameMessage(existing store.Message, channelID, content string, embeds json.
 	}
 	switch {
 	case existing.ReplyTo == nil && replyTo == nil:
-		return true
 	case existing.ReplyTo != nil && replyTo != nil:
-		return *existing.ReplyTo == *replyTo
+		if *existing.ReplyTo != *replyTo {
+			return false
+		}
 	default:
 		return false
 	}
+	if len(existing.Attachments) != len(attachmentIDs) {
+		return false
+	}
+	existingIDs := make(map[string]struct{}, len(existing.Attachments))
+	for _, attachment := range existing.Attachments {
+		existingIDs[attachment.ID] = struct{}{}
+	}
+	for _, attachmentID := range attachmentIDs {
+		if _, ok := existingIDs[attachmentID]; !ok {
+			return false
+		}
+	}
+	return true
 }

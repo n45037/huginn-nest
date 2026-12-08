@@ -48,7 +48,7 @@ the Attachments/Reactions operations in `spec/openapi/nest.v1.yaml`,
   - Per-user upload rate limit; raise the global body cap and keep JSON bodies bounded.
   - Tests: success, missing/duplicate part, wrong media type, oversized, traversal filename, hidden channel, unattached uploader access, missing file.
 
-- [ ] **Task 3 — Message attachments.**
+- [x] **Task 3 — Message attachments.**
   - Replace the N05 attachment rejection with validated `attachment_ids` (max 10, unique, same uploader, same channel, unattached).
   - Attach files in the message insert transaction; roll back on any unavailable ID.
   - Hydrate `Message.attachments` for create/replay/get/list/update and include it in REST and gateway payloads.

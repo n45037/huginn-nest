@@ -35,7 +35,7 @@ type messageResponse struct {
 	Author          userSummaryResponse   `json:"author"`
 	Content         string                `json:"content"`
 	Embeds          json.RawMessage       `json:"embeds"`
-	Attachments     []any                 `json:"attachments"`
+	Attachments     []attachmentResponse  `json:"attachments"`
 	Reactions       []any                 `json:"reactions"`
 	Mentions        []userSummaryResponse `json:"mentions"`
 	ReplyTo         *string               `json:"reply_to"`
@@ -305,19 +305,23 @@ func messageJSON(message store.Message) messageResponse {
 	for _, user := range message.Mentions {
 		mentions = append(mentions, userSummaryJSON(user))
 	}
+	attachments := make([]attachmentResponse, 0, len(message.Attachments))
+	for _, attachment := range message.Attachments {
+		attachments = append(attachments, attachmentJSON(attachment))
+	}
 	var editedAt *string
 	if message.EditedAt != nil {
 		value := protocol.FormatTimestamp(*message.EditedAt)
 		editedAt = &value
 	}
 	return messageResponse{
-		ID:        message.ID,
-		ChannelID: message.ChannelID,
-		Author:    userSummaryJSON(message.Author),
-		Content:   message.Content,
-		Embeds:    embeds,
-		// Attachments and reactions land in N08; empty arrays are normative.
-		Attachments:     []any{},
+		ID:          message.ID,
+		ChannelID:   message.ChannelID,
+		Author:      userSummaryJSON(message.Author),
+		Content:     message.Content,
+		Embeds:      embeds,
+		Attachments: attachments,
+		// Reactions land in N08 task 4; an empty array is normative until then.
 		Reactions:       []any{},
 		Mentions:        mentions,
 		ReplyTo:         message.ReplyTo,

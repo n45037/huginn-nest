@@ -36,6 +36,9 @@ var (
 	ErrNonceExists = errors.New("store: message nonce already exists")
 	// ErrInvalidMessageCursor means a cursor message is missing or in another channel.
 	ErrInvalidMessageCursor = errors.New("store: invalid message cursor")
+	// ErrAttachmentUnavailable means an attachment is missing, already attached,
+	// or not uploaded by this author in this channel.
+	ErrAttachmentUnavailable = errors.New("store: attachment is not available for this message")
 )
 
 // MessageSelector selects a message page direction.
@@ -66,6 +69,8 @@ type Message struct {
 	EditedAt        *time.Time
 	Author          User
 	Mentions        []User
+	Attachments     []Attachment
+	Reactions       []ReactionSummary
 }
 
 // MessagePage is one ordered page of messages.
@@ -75,9 +80,10 @@ type MessagePage struct {
 	HasNewer bool
 }
 
-// CreateMessage inserts a message and its mention rows. It returns
-// ErrNonceExists when the author/nonce pair is already present.
-func (s *Store) CreateMessage(ctx context.Context, message Message, mentionIDs []string) (Message, error) {
+// CreateMessage inserts a message, its mention rows, and any attachment links.
+// It returns ErrNonceExists when the author/nonce pair is already present and
+// ErrAttachmentUnavailable when an attachment cannot be claimed.
+func (s *Store) CreateMessage(ctx context.Context, message Message, mentionIDs, attachmentIDs []string) (Message, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Message{}, fmt.Errorf("begin create message: %w", err)
@@ -117,6 +123,24 @@ func (s *Store) CreateMessage(ctx context.Context, message Message, mentionIDs [
 	}
 	if affected == 0 {
 		return Message{}, ErrNonceExists
+	}
+
+	for _, attachmentID := range attachmentIDs {
+		result, err := tx.ExecContext(ctx, `
+			UPDATE attachments
+			SET message_id = ?
+			WHERE id = ? AND message_id IS NULL AND uploader_id = ? AND channel_id = ?
+		`, message.ID, attachmentID, message.AuthorID, message.ChannelID)
+		if err != nil {
+			return Message{}, fmt.Errorf("attach message file: %w", err)
+		}
+		attached, err := result.RowsAffected()
+		if err != nil {
+			return Message{}, fmt.Errorf("attachment rows affected: %w", err)
+		}
+		if attached != 1 {
+			return Message{}, ErrAttachmentUnavailable
+		}
 	}
 
 	for _, userID := range mentionIDs {
@@ -567,9 +591,14 @@ func (s *Store) hydrateMessages(ctx context.Context, messages []Message) error {
 	if err != nil {
 		return err
 	}
+	attachments, err := s.AttachmentsByMessageIDs(ctx, messageIDs)
+	if err != nil {
+		return err
+	}
 	for i := range messages {
 		messages[i].Author = authors[messages[i].AuthorID]
 		messages[i].Mentions = mentions[messages[i].ID]
+		messages[i].Attachments = attachments[messages[i].ID]
 	}
 	return nil
 }
@@ -589,7 +618,7 @@ func (s *Store) mentionsForMessages(ctx context.Context, messageIDs []string) (m
 		SELECT mm.message_id, mm.user_id
 		FROM message_mentions mm
 		WHERE mm.message_id IN (`+placeholders+`)
-		ORDER BY mm.message_id, mm.user_id
+		ORDER BY mm.message_id, mm.rowid
 	`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("load message mentions: %w", err)
