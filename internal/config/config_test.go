@@ -216,6 +216,14 @@ func TestLoadRejectsInvalidDuration(t *testing.T) {
 	}
 }
 
+func TestInviteRegistrationModeValid(t *testing.T) {
+	cfg := Defaults()
+	cfg.Auth.Registration = RegistrationInvite
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	valid := Defaults()
 

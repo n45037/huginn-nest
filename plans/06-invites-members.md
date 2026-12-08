@@ -50,7 +50,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Tests: code generation/hash, create/list/revoke, expiry, max uses, revoked,
     unknown, unlimited uses, and rollback leaves an invite unconsumed.
 
-- [ ] **Task 2 — Invite-only registration gate.**
+- [x] **Task 2 — Invite-only registration gate.**
   - Add `auth.registration = "invite"` (open | invite | closed) and the
     `HUGINN_AUTH_REGISTRATION` override; keep `"closed"` as reject-all.
   - Invite mode: an absent/empty code returns `403 registration_closed` with

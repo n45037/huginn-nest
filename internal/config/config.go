@@ -62,8 +62,9 @@ type AuthConfig struct {
 const (
 	// RegistrationOpen allows anyone with a key to create an account.
 	RegistrationOpen = "open"
-	// RegistrationClosed rejects registration without an invite. Invite
-	// redemption itself lands with the invite table in N06.
+	// RegistrationInvite requires a valid, unexpired invite code.
+	RegistrationInvite = "invite"
+	// RegistrationClosed rejects every new account, even with an invite.
 	RegistrationClosed = "closed"
 )
 
@@ -279,11 +280,11 @@ func (c Config) Validate() error {
 	}
 
 	switch c.Auth.Registration {
-	case RegistrationOpen, RegistrationClosed:
+	case RegistrationOpen, RegistrationInvite, RegistrationClosed:
 	default:
 		errs = append(errs, fmt.Errorf(
-			"auth.registration must be %q or %q, got %q",
-			RegistrationOpen, RegistrationClosed, c.Auth.Registration,
+			"auth.registration must be %q, %q, or %q, got %q",
+			RegistrationOpen, RegistrationInvite, RegistrationClosed, c.Auth.Registration,
 		))
 	}
 	if c.Auth.AccessTokenTTL <= 0 {

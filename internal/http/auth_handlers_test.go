@@ -37,6 +37,8 @@ import (
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
+	"github.com/huginn/huginn-nest/internal/id"
+	"github.com/huginn/huginn-nest/internal/invite"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
@@ -396,6 +398,71 @@ func TestAuthRegistrationClosedHTTP(t *testing.T) {
 	body := decodeBody[errorEnvelope](t, resp)
 	if body.Error.Code != "registration_closed" {
 		t.Errorf("error code = %q", body.Error.Code)
+	}
+}
+
+func TestAuthInviteRegistrationHTTP(t *testing.T) {
+	env := newAuthTestEnvWithConfig(t, false, func(cfg *auth.Config) {
+		cfg.InviteRequired = true
+	})
+
+	challenge := env.challenge(t, env.public)
+	resp := postJSON(t, env.app, "/api/v1/auth/register", map[string]string{
+		"public_key": env.public,
+		"challenge":  challenge.Challenge,
+		"signature":  env.sign(challenge.Challenge),
+		"username":   "ada",
+	})
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("missing invite status = %d", resp.StatusCode)
+	}
+	body := decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "registration_closed" {
+		t.Fatalf("missing invite code = %q", body.Error.Code)
+	}
+	details, _ := body.Error.Details.(map[string]any)
+	if details["invite_required"] != true {
+		t.Fatalf("missing invite details = %#v", body.Error.Details)
+	}
+
+	inviteID, err := id.New("inv")
+	if err != nil {
+		t.Fatalf("invite id: %v", err)
+	}
+	if err := env.store.CreateInvite(context.Background(), store.Invite{
+		ID:        inviteID,
+		CreatedAt: env.clock.now,
+		MaxUses:   1,
+	}, invite.Hash("http-invite-code")); err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+
+	challenge = env.challenge(t, env.public)
+	resp = postJSON(t, env.app, "/api/v1/auth/register", map[string]string{
+		"public_key":  env.public,
+		"challenge":   challenge.Challenge,
+		"signature":   env.sign(challenge.Challenge),
+		"username":    "ada",
+		"invite_code": "http-invite-code",
+	})
+	if resp.StatusCode != fiber.StatusCreated {
+		t.Fatalf("invite register status = %d, body = %s", resp.StatusCode, readAll(t, resp))
+	}
+
+	challenge = env.challenge(t, env.public)
+	resp = postJSON(t, env.app, "/api/v1/auth/register", map[string]string{
+		"public_key":  env.public,
+		"challenge":   challenge.Challenge,
+		"signature":   env.sign(challenge.Challenge),
+		"username":    "ada2",
+		"invite_code": "http-invite-code",
+	})
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("reused invite status = %d", resp.StatusCode)
+	}
+	body = decodeBody[errorEnvelope](t, resp)
+	if body.Error.Code != "invalid_invite" {
+		t.Fatalf("reused invite code = %q", body.Error.Code)
 	}
 }
 

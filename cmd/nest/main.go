@@ -154,6 +154,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	authService, err := auth.New(auth.Config{
 		NestID:                   nest.ID,
 		RegistrationOpen:         cfg.Auth.Registration == config.RegistrationOpen,
+		InviteRequired:           cfg.Auth.Registration == config.RegistrationInvite,
 		AccessTokenTTL:           cfg.Auth.AccessTokenTTL.Std(),
 		RefreshTokenTTL:          cfg.Auth.RefreshTokenTTL.Std(),
 		ChallengeTTL:             cfg.Auth.ChallengeTTL.Std(),

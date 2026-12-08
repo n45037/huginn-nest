@@ -31,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/huginn/huginn-nest/internal/id"
+	"github.com/huginn/huginn-nest/internal/invite"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/store"
 )
@@ -63,6 +64,7 @@ type Store interface {
 type Config struct {
 	NestID                   string
 	RegistrationOpen         bool
+	InviteRequired           bool
 	AccessTokenTTL           time.Duration
 	RefreshTokenTTL          time.Duration
 	ChallengeTTL             time.Duration
@@ -78,6 +80,7 @@ type Config struct {
 type Service struct {
 	nestID                   string
 	registrationOpen         bool
+	inviteRequired           bool
 	accessTTL                time.Duration
 	refreshTTL               time.Duration
 	challengeTTL             time.Duration
@@ -143,6 +146,9 @@ func New(cfg Config) (*Service, error) {
 	if strings.TrimSpace(cfg.NestID) == "" {
 		return nil, errors.New("auth: nest id is required")
 	}
+	if cfg.RegistrationOpen && cfg.InviteRequired {
+		return nil, errors.New("auth: registration cannot be open and invite-only at the same time")
+	}
 	if cfg.Key == nil {
 		return nil, errors.New("auth: signing key is required")
 	}
@@ -165,6 +171,7 @@ func New(cfg Config) (*Service, error) {
 	return &Service{
 		nestID:                   cfg.NestID,
 		registrationOpen:         cfg.RegistrationOpen,
+		inviteRequired:           cfg.InviteRequired,
 		accessTTL:                cfg.AccessTokenTTL,
 		refreshTTL:               cfg.RefreshTokenTTL,
 		challengeTTL:             cfg.ChallengeTTL,
@@ -239,9 +246,18 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 	if err != nil {
 		return TokenPair{}, err
 	}
-	if !s.registrationOpen {
+	if !s.registrationOpen && !s.inviteRequired {
 		s.audit(ctx, requestID, "register", "failure", "", "registration_closed")
 		return TokenPair{}, registrationClosed()
+	}
+	var inviteHash []byte
+	if s.inviteRequired {
+		code := invite.Normalize(input.InviteCode)
+		if code == "" {
+			s.audit(ctx, requestID, "register", "failure", "", "registration_closed")
+			return TokenPair{}, registrationClosed()
+		}
+		inviteHash = invite.Hash(code)
 	}
 	if err := s.allow(source, "register", s.registrationLimitPerHour, time.Hour); err != nil {
 		s.audit(ctx, requestID, "register", "failure", "", "rate_limited")
@@ -268,6 +284,7 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 		Challenge:   input.Challenge,
 		NestID:      s.nestID,
 		Now:         s.now().UTC().Truncate(time.Millisecond),
+		InviteHash:  inviteHash,
 	})
 	if err != nil {
 		s.audit(ctx, requestID, "register", "failure", "", "store_rejected")
@@ -279,7 +296,11 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, source, req
 		s.audit(ctx, requestID, "register", "failure", user.ID, "token_issue_failed")
 		return TokenPair{}, err
 	}
-	s.audit(ctx, requestID, "register", "success", user.ID, "open")
+	detail := "open"
+	if s.inviteRequired {
+		detail = "invite"
+	}
+	s.audit(ctx, requestID, "register", "success", user.ID, detail)
 	return pair, nil
 }
 
@@ -650,6 +671,8 @@ func mapStoreError(err error) error {
 		return ErrAlreadyRegistered
 	case errors.Is(err, store.ErrUsernameTaken):
 		return ErrUsernameTaken
+	case errors.Is(err, store.ErrInvalidInvite):
+		return ErrInvalidInvite
 	case errors.Is(err, store.ErrTokenRevoked):
 		return ErrTokenRevoked
 	case errors.Is(err, store.ErrTokenExpired):
