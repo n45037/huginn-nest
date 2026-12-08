@@ -36,6 +36,7 @@ import (
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
 	"github.com/huginn/huginn-nest/internal/nestkey"
+	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
 	"github.com/huginn/huginn-nest/migrations"
@@ -177,6 +178,8 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Info("default community created")
 	}
 	members := domain.NewMembers(st, nil)
+	roles := domain.NewRoles(st, nil, logger)
+	permResolver := permissions.NewResolver(st)
 
 	gatewayHub, err := gateway.New(gateway.Config{
 		Version:           version.GatewayVersion,
@@ -213,6 +216,8 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Auth:        authService,
 		Community:   community,
 		Members:     members,
+		Roles:       roles,
+		Permissions: permResolver,
 		Gateway:     gatewayHub,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),

@@ -40,6 +40,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/id"
 	"github.com/huginn/huginn-nest/internal/invite"
 	"github.com/huginn/huginn-nest/internal/nestkey"
+	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
 	"github.com/huginn/huginn-nest/migrations"
@@ -122,6 +123,8 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 
 	community := domain.NewCommunity(st, clock.Now)
 	members := domain.NewMembers(st, clock.Now)
+	roles := domain.NewRoles(st, clock.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	permResolver := permissions.NewResolver(st)
 
 	gatewayHub, err := gateway.New(gateway.Config{
 		Version:           version.GatewayVersion,
@@ -162,6 +165,8 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Auth:         service,
 		Community:    community,
 		Members:      members,
+		Roles:        roles,
+		Permissions:  permResolver,
 		Gateway:      gatewayHub,
 		ReadyTimeout: time.Second,
 	})

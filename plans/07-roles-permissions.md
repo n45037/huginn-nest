@@ -49,7 +49,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
   - Add `Authority` (owner/administrator/highest position) and `ViewableChannels`.
   - Tests: the full matrix, administrator bypass, overwrite precedence, cache invalidation, role hierarchy authority.
 
-- [ ] **Task 3 — Role REST API and gateway events.**
+- [x] **Task 3 — Role REST API and gateway events.**
   - `GET/POST /api/v1/nest/roles` and `GET/PATCH/DELETE /api/v1/nest/roles/{role_id}` with decimal-string permissions, color/name/position validation, and desc-position pagination.
   - `MANAGE_ROLES` plus hierarchy checks; default role cannot be renamed, moved, or deleted (`409 conflict`).
   - Publish `role.create`/`role.update` with the full `Role` and `role.delete` with `{role_id}` after commit; invalidate the resolver.

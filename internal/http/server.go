@@ -32,6 +32,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
+	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/version"
 )
 
@@ -66,6 +67,8 @@ type Options struct {
 	Auth        *auth.Service
 	Community   *domain.Community
 	Members     *domain.Members
+	Roles       *domain.Roles
+	Permissions *permissions.Resolver
 	Gateway     *gateway.Hub
 
 	ReadTimeout  time.Duration
@@ -87,6 +90,8 @@ type server struct {
 	auth         *auth.Service
 	community    *domain.Community
 	members      *domain.Members
+	roles        *domain.Roles
+	permissions  *permissions.Resolver
 	gateway      *gateway.Hub
 	messageLimit *fixedWindowLimiter
 	readyTimeout time.Duration
@@ -124,6 +129,8 @@ func New(opts Options) *fiber.App {
 		auth:         opts.Auth,
 		community:    opts.Community,
 		members:      opts.Members,
+		roles:        opts.Roles,
+		permissions:  opts.Permissions,
 		gateway:      opts.Gateway,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
 		readyTimeout: readyTimeout,
@@ -192,6 +199,14 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/nest/members", s.requireAuth, s.listMembers)
 		app.Get("/api/v1/nest/members/:user_id", s.requireAuth, s.getMember)
 		app.Patch("/api/v1/nest/members/:user_id", s.requireAuth, requireJSON, s.updateMember)
+	}
+
+	if s.auth != nil && s.roles != nil {
+		app.Get("/api/v1/nest/roles", s.requireAuth, s.listRoles)
+		app.Post("/api/v1/nest/roles", s.requireAuth, requireJSON, s.createRole)
+		app.Get("/api/v1/nest/roles/:role_id", s.requireAuth, s.getRole)
+		app.Patch("/api/v1/nest/roles/:role_id", s.requireAuth, requireJSON, s.updateRole)
+		app.Delete("/api/v1/nest/roles/:role_id", s.requireAuth, s.deleteRole)
 	}
 
 	if s.gateway != nil {
