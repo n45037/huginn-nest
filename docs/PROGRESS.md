@@ -38,7 +38,7 @@ Updated: 2026-12-08 by OpenCode (N04 gateway)
   - Resume buffers are capped at 1024 events per user and trimmed by the resume window. A slow/old resume is refused rather than partially replayed.
   - `Hub.Publish`/`PublishToUser` do not authorize recipients beyond nest scope. N05 must add `VIEW_CHANNEL` filtering at enqueue and replay time.
   - No compression; no gateway request/token logging (by design).
-  - CI run `48144469377` passed on `main` for the N04 push (`make check` on Ubuntu with Go 1.27.x).
+  - CI runs `48144469377` and `48154773245` passed on `main` for the N04 pushes (`make check` on Ubuntu with Go 1.27.x).
 - **Next task:** materialize `plans/05-text-messaging.md`, then start N05 task 1. N05 owns message schema, ULIDs, pagination (before/after/around), send/edit/delete, mentions, read states, unread counts, and `MESSAGE_*`/typing dispatches. Reuse the gateway hub; add audience authorization before publishing.
 - **Traps:**
   - `github.com/gofiber/fiber/v3/middleware/recover` shadows the builtin `recover`; it is imported as `fiberrecover` in `internal/http`. Do not rename it back.
@@ -108,7 +108,7 @@ Updated: 2026-12-08 by OpenCode (N04 gateway)
 - Wired the Fiber v3 WebSocket route and process shutdown order.
 - Added gateway config, auth `CheckSession`, unit/integration tests, and a real Fiber + auth route test.
 - Added `docs/gateway.md` and updated architecture, auth, security, deployment, README, and PLAN.
-- Commits: `086d672` gateway implementation, `927acdb` heartbeat shutdown reap, plus this docs/hand-off commit.
+- Commits: `086d672` gateway implementation, `927acdb` heartbeat shutdown reap, `7c201f2` gateway connection-limit fix, plus this docs/hand-off commit.
 
 ### 2026-12-08 — N03 rooms and channels
 - Added `0003_rooms_channels`, the single-owner flag, first-user ownership, and earliest-user promotion.
