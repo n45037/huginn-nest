@@ -80,3 +80,9 @@ Updated: 2026-12-08 by OpenCode (N01 foundation)
 ### 2026-12-08 — bootstrap docs
 - Wrote `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, and `plans/01-foundation.md`.
 - No code, tests, or commits.
+
+### 2026-12-08 — license headers
+- Removed the AGPL "How to Apply" appendix from `LICENSE`; the file now carries the project notice and the AGPL terms only.
+- Added the AGPL-3.0-or-later header to every Go, SQL, shell, Makefile, and Dockerfile source file. The change to `migrations/0001_init.sql` is comment-only; the migration body is unchanged.
+- Documented the header requirement in `AGENTS.md` and added it to the definition of done.
+- Verified `make check` is green after the change.

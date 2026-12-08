@@ -48,6 +48,7 @@ Do not read every chunk file or the whole repository. Read only what the current
 - Lua scripts are sandboxed and capability-scoped. Never run unsandboxed code.
 - Nest private keys stay in the data directory with restrictive permissions; never log or commit them.
 - Never commit secrets, tokens, private keys, or production data.
+- Every source file must start with the AGPL-3.0-or-later header defined in **License headers**. A file without the header is not done.
 - Run `make check` before claiming a task is done.
 - Commit after each task with a conventional commit message.
 - If `.git` does not exist, initialize it in N01 and make the initial commit.
@@ -84,6 +85,48 @@ golangci-lint run
 go run ./cmd/nest
 ```
 
+## License headers
+
+Every source file must begin with the AGPL-3.0-or-later header below. It is the
+notice described by `LICENSE`; the license file contains the project notice and
+the terms and conditions, without the how-to-apply appendix.
+
+```text
+Huginn Nest — a self-hosted, single-binary, Discord-like community server for the Huginn network.
+Copyright (C) 2026 Artemii Fedotov (n45037)
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+```
+
+Use the file's comment syntax: `//` for Go and Rust, `--` for SQL and Lua, and
+`#` for shell scripts, Makefiles, and Dockerfiles. Put a shebang first when one
+exists. Leave one blank line between the header and the first package comment
+or code.
+
+Scope: Go, Rust, SQL, shell, Makefile, Dockerfile, Lua, and any future source
+language. Markdown, TOML, YAML, JSON, and compose files are exempt, as are
+vendored or generated files that keep an upstream header. In a Dockerfile, keep
+the `# syntax=...` parser directive on the first line and place the header after
+it.
+
+Rules:
+
+- New files are not complete until the header is present.
+- Keep the first line accurate for this repository; never change the copyright line.
+- Never remove, shorten, or replace the header.
+- If a generated or vendored file cannot carry the header, record the exception in `docs/PROGRESS.md`.
+
 ## Definition of done
 
 A task is done only when:
@@ -91,6 +134,7 @@ A task is done only when:
 - Code is implemented and follows the architecture boundaries below.
 - Tests cover the new behavior, including failure paths and permission checks.
 - `make check` is green.
+- Every new or modified source file carries the AGPL header from **License headers**.
 - The protocol fixtures still pass.
 - The chunk checkbox is checked.
 - The commit is made with a conventional message.
@@ -188,3 +232,4 @@ The hand-off is written for an agent with no memory of the previous session. If 
 - Do not run Lua without the sandbox and capability checks.
 - Do not work on multiple chunks in one session.
 - Do not modify the vendored `spec/` by hand; use `make sync-spec`.
+- Do not add or edit a source file without the AGPL header.
