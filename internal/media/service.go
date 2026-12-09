@@ -90,6 +90,10 @@ type Config struct {
 	Publisher  Publisher
 	Logger     *slog.Logger
 	Now        func() time.Time
+
+	// includeLoopback exposes 127.0.0.1 ICE candidates. It exists for loopback
+	// tests and single-host deployments; production leaves it false.
+	includeLoopback bool
 }
 
 // DefaultConfig returns the baseline media configuration.
@@ -132,11 +136,13 @@ type Service struct {
 	cfg    Config
 	logger *slog.Logger
 	now    func() time.Time
+	sfu    *sfu
 
-	mu       sync.RWMutex
-	sessions map[string]*voiceSession            // user ID
-	channels map[string]map[string]*voiceSession // channel ID -> user ID
-	expired  map[string]time.Time                // voice session ID -> forget time
+	mu          sync.RWMutex
+	sessions    map[string]*voiceSession            // user ID
+	channels    map[string]map[string]*voiceSession // channel ID -> user ID
+	expired     map[string]time.Time                // voice session ID -> forget time
+	connections map[string]map[string]SignalSender  // user ID -> family ID
 }
 
 // New builds the media service.
@@ -177,14 +183,24 @@ func New(cfg Config) (*Service, error) {
 	if err := validateConfig(cfg); err != nil {
 		return nil, err
 	}
-	return &Service{
-		cfg:      cfg,
-		logger:   cfg.Logger,
-		now:      cfg.Now,
-		sessions: make(map[string]*voiceSession),
-		channels: make(map[string]map[string]*voiceSession),
-		expired:  make(map[string]time.Time),
-	}, nil
+	service := &Service{
+		cfg:         cfg,
+		logger:      cfg.Logger,
+		now:         cfg.Now,
+		sessions:    make(map[string]*voiceSession),
+		channels:    make(map[string]map[string]*voiceSession),
+		expired:     make(map[string]time.Time),
+		connections: make(map[string]map[string]SignalSender),
+	}
+	if cfg.Enabled {
+		sf, err := newSFU(cfg, cfg.Logger, service.publishSpeaking)
+		if err != nil {
+			return nil, err
+		}
+		sf.onFatal = service.endSession
+		service.sfu = sf
+	}
+	return service, nil
 }
 
 func validateConfig(cfg Config) error {
@@ -302,6 +318,8 @@ func (s *Service) Join(ctx context.Context, userID string, isOwner bool, familyI
 			existing.selfStream == request.SelfStream {
 			existing.familyID = familyID
 			s.syncPermissionsLocked(existing, resolved)
+			s.updateSFUFlagsLocked(existing)
+			s.rebindSenderLocked(existing)
 			response := s.sessionResponseLocked(existing)
 			s.mu.Unlock()
 			return response, false, nil
@@ -312,6 +330,8 @@ func (s *Service) Join(ctx context.Context, userID string, isOwner bool, familyI
 		existing.selfVideo = request.SelfVideo
 		existing.selfStream = request.SelfStream
 		s.syncPermissionsLocked(existing, resolved)
+		s.updateSFUFlagsLocked(existing)
+		s.rebindSenderLocked(existing)
 		state := stateLocked(existing, &existing.channelID)
 		response := s.sessionResponseLocked(existing)
 		s.mu.Unlock()
@@ -325,6 +345,24 @@ func (s *Service) Join(ctx context.Context, userID string, isOwner bool, familyI
 	if existing != nil && len(s.channels[channelID]) >= s.cfg.MaxParticipants {
 		s.mu.Unlock()
 		return Session{}, false, unavailable("capacity")
+	}
+
+	var prepared *sfuParticipant
+	if s.sfu != nil {
+		prepared, err = s.sfu.prepareParticipant(channelID, userID, sessionID, s.senderLocked(userID, familyID), participantFlags{
+			selfMute:     request.SelfMute,
+			selfDeaf:     request.SelfDeaf,
+			speakAllowed: resolved.Has(permissions.Speak),
+		})
+		if err != nil {
+			s.mu.Unlock()
+			s.logger.Warn("voice peer connection create failed",
+				"channel_id", channelID,
+				"user_id", userID,
+				"error", err,
+			)
+			return Session{}, false, unavailable("sfu_unavailable")
+		}
 	}
 
 	var oldState *VoiceState
@@ -354,6 +392,9 @@ func (s *Service) Join(ctx context.Context, userID string, isOwner bool, familyI
 	}
 	s.sessions[userID] = created
 	s.channels[channelID][userID] = created
+	if prepared != nil {
+		s.sfu.commitParticipant(prepared, channelID)
+	}
 	state := stateLocked(created, &created.channelID)
 	response := s.sessionResponseLocked(created)
 	s.mu.Unlock()
@@ -409,6 +450,7 @@ func (s *Service) Update(ctx context.Context, userID string, isOwner bool, chann
 		session.selfStream = *request.SelfStream
 	}
 	s.syncPermissionsLocked(session, resolved)
+	s.updateSFUFlagsLocked(session)
 	state := stateLocked(session, &session.channelID)
 	response := s.sessionResponseLocked(session)
 	s.mu.Unlock()
@@ -531,17 +573,90 @@ func (s *Service) Moderate(ctx context.Context, actorID string, actorIsOwner boo
 	if request.ServerDeaf != nil {
 		target.serverDeaf = *request.ServerDeaf
 	}
+	s.updateSFUFlagsLocked(target)
 	state := stateLocked(target, &target.channelID)
 	s.mu.Unlock()
 	s.publishState(channelID, state)
 	return state, nil
 }
 
+// AttachConnection registers the gateway connection's signal sender for the
+// user's refresh-token family. The v1 REST join cannot name a gateway
+// connection, so the family is the binding. A later connection in the same
+// family replaces the sender.
+func (s *Service) AttachConnection(userID, familyID string, sender SignalSender) {
+	if s == nil || sender == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.connections[userID] == nil {
+		s.connections[userID] = make(map[string]SignalSender)
+	}
+	s.connections[userID][familyID] = sender
+	if session := s.sessions[userID]; session != nil && session.familyID == familyID && s.sfu != nil {
+		s.sfu.setSender(userID, session.id, sender)
+	}
+}
+
+func (s *Service) senderLocked(userID, familyID string) SignalSender {
+	connections := s.connections[userID]
+	if connections == nil {
+		return nil
+	}
+	return connections[familyID]
+}
+
+// HandleSignal applies a client VOICE_SIGNAL for the authenticated user and
+// family. The gateway validates the wire shape first. A returned
+// ErrSignalRateAbuse means the connection must close with 4009.
+func (s *Service) HandleSignal(_ context.Context, userID, familyID string, signal Signal) error {
+	if s == nil || s.sfu == nil {
+		return ErrVoiceDisabled
+	}
+	if err := ValidateSignal(signal); err != nil {
+		return err
+	}
+
+	s.mu.RLock()
+	session := s.sessions[userID]
+	sender := s.senderLocked(userID, familyID)
+	_, expired := s.expired[signal.VoiceSessionID]
+	s.mu.RUnlock()
+
+	if session == nil || session.id != signal.VoiceSessionID || session.familyID != familyID {
+		code := SignalCodeUnknownSession
+		if expired {
+			code = SignalCodeSessionExpired
+		}
+		if sender != nil {
+			sender.SendVoiceSignal(errorSignal(signal.VoiceSessionID, code, true))
+		}
+		return nil
+	}
+
+	err := s.sfu.handleSignal(userID, session.id, signal)
+	if errors.Is(err, ErrSignalSessionGone) {
+		if sender != nil {
+			sender.SendVoiceSignal(errorSignal(signal.VoiceSessionID, SignalCodeSessionExpired, true))
+		}
+		return nil
+	}
+	return err
+}
+
 // DisconnectFamily ends the user's session when a gateway connection for the
-// bound refresh-token family closes. The v1 REST join cannot name a gateway
-// connection, so the family is the binding.
+// bound refresh-token family closes. Any connection in the family counts, so
+// one of several connections closing ends the session; the protocol cannot
+// name a single connection.
 func (s *Service) DisconnectFamily(_ context.Context, userID, familyID string) {
 	s.mu.Lock()
+	if connections := s.connections[userID]; connections != nil {
+		delete(connections, familyID)
+		if len(connections) == 0 {
+			delete(s.connections, userID)
+		}
+	}
 	session := s.sessions[userID]
 	if session == nil || session.familyID != familyID {
 		s.mu.Unlock()
@@ -639,9 +754,38 @@ func (s *Service) Shutdown(_ context.Context) {
 		events = append(events, ended{channelID: session.channelID, state: stateLocked(session, nil)})
 		s.removeLocked(session)
 	}
+	s.connections = make(map[string]map[string]SignalSender)
 	s.mu.Unlock()
 	for _, event := range events {
 		s.publishState(event.channelID, event.state)
+	}
+	if s.sfu != nil {
+		s.sfu.close()
+	}
+}
+
+// endSession removes a session whose signaling became unrecoverable.
+func (s *Service) endSession(userID, sessionID string) {
+	s.mu.Lock()
+	session := s.sessions[userID]
+	if session == nil || session.id != sessionID {
+		s.mu.Unlock()
+		return
+	}
+	channelID := session.channelID
+	state := stateLocked(session, nil)
+	s.removeLocked(session)
+	s.mu.Unlock()
+	s.publishState(channelID, state)
+}
+
+func (s *Service) publishSpeaking(channelID, userID string, speaking bool) {
+	if s.cfg.Publisher == nil {
+		return
+	}
+	data := Speaking{ChannelID: channelID, UserID: userID, Speaking: speaking}
+	if err := s.cfg.Publisher.PublishChannel(channelID, EventVoiceSpeaking, data); err != nil {
+		s.logger.Warn("voice speaking publish failed", "channel_id", channelID, "user_id", userID, "error", err)
 	}
 }
 
@@ -684,6 +828,9 @@ func (s *Service) removeLocked(session *voiceSession) {
 		if len(room) == 0 {
 			delete(s.channels, session.channelID)
 		}
+	}
+	if s.sfu != nil {
+		s.sfu.removeParticipant(session.userID, session.id)
 	}
 	if s.expired == nil {
 		s.expired = make(map[string]time.Time)
@@ -749,6 +896,27 @@ func (s *Service) clearStreamFlags(userID, sessionID, channelID string) {
 func (s *Service) syncPermissionsLocked(session *voiceSession, resolved permissions.Set) {
 	session.speakAllowed = resolved.Has(permissions.Speak)
 	session.streamAllowed = resolved.Has(permissions.Stream)
+	s.updateSFUFlagsLocked(session)
+}
+
+func (s *Service) updateSFUFlagsLocked(session *voiceSession) {
+	if s.sfu == nil {
+		return
+	}
+	s.sfu.updateFlags(session.userID, session.id, participantFlags{
+		selfMute:     session.selfMute,
+		selfDeaf:     session.selfDeaf,
+		serverMute:   session.serverMute,
+		serverDeaf:   session.serverDeaf,
+		speakAllowed: session.speakAllowed,
+	})
+}
+
+func (s *Service) rebindSenderLocked(session *voiceSession) {
+	if s.sfu == nil {
+		return
+	}
+	s.sfu.setSender(session.userID, session.id, s.senderLocked(session.userID, session.familyID))
 }
 
 func (s *Service) sessionResponseLocked(session *voiceSession) Session {

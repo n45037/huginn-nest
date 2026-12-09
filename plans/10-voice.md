@@ -91,7 +91,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     session conflicts, event publication, publish failure does not fail the
     mutation, and no ICE/TURN secrets in state or roster.
 
-- [ ] **Task 2 — Pion v4 SFU, RTP forwarding, and signaling.**
+- [x] **Task 2 — Pion v4 SFU, RTP forwarding, and signaling.**
   - One PeerConnection per participant per voice channel with an Opus-only
     media engine, BUNDLE/rtcp-mux defaults, configurable UDP port range and
     public IP, ICE-TCP fallback, and host/STUN/TURN configuration.

@@ -185,6 +185,14 @@ type Signal struct {
 	Fatal          *bool           `json:"fatal,omitempty"`
 }
 
+// Speaking is the voice.speaking dispatch payload. It is advisory; the roster
+// record is VoiceState.
+type Speaking struct {
+	ChannelID string `json:"channel_id"`
+	UserID    string `json:"user_id"`
+	Speaking  bool   `json:"speaking"`
+}
+
 // SignalError codes from spec/docs/errors.md section 6.
 const (
 	SignalCodeInvalidSDP          = "invalid_sdp"
@@ -204,6 +212,13 @@ var ErrMalformedSignal = errors.New("media: malformed VOICE_SIGNAL")
 // ErrSignalRateAbuse means a client sustained signaling abuse and the gateway
 // must close with 4009.
 var ErrSignalRateAbuse = errors.New("media: sustained VOICE_SIGNAL abuse")
+
+// ErrVoiceDisabled means voice signaling is not enabled on this nest.
+var ErrVoiceDisabled = errors.New("media: voice is disabled")
+
+// ErrSignalSessionGone means the session ended between validation and
+// delivery. The caller sends a fatal session_expired error.
+var ErrSignalSessionGone = errors.New("media: voice session ended")
 
 var (
 	userIDPattern      = regexp.MustCompile(`^usr_[0-9A-HJKMNP-TV-Z]{26}$`)
