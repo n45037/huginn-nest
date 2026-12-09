@@ -250,7 +250,22 @@ Requirements:
 - Admin/metrics: disabled by default. Enable `[admin]` on `127.0.0.1:9090` (or
   set a long `HUGINN_ADMIN_TOKEN` before binding elsewhere) and scrape
   `/metrics` from the same host. `pprof` is a separate opt-in. The public
-  listener never exposes admin routes. See `docs/operations.md`.
+  listener never exposes admin routes. When enabled, the private listener also
+  serves the flock operator page at `/flock`; reach it through an SSH tunnel and
+  never publish it through the reverse proxy. See `docs/operations.md` and
+  `docs/flock.md`.
+- Nest metadata: the owner can update `name`, `description`, and `icon_url`
+  through `PATCH /api/v1/nest`; null clears the description or icon. Once an
+  owner edits metadata, it is persisted and is no longer overwritten from
+  `HUGINN_NAME`/`HUGINN_DESCRIPTION` on restart. The well-known document and
+  `GET /api/v1/nest` reflect the persisted values. Re-run `nest flock update`
+  after a public metadata change so the directory snapshot stays current.
+- Flock listing: the nest signs its own registration with
+  `data/nest_ed25519.key`. Use `nest flock register|update|delete|status --url
+  https://flock.example.com` or the private `/flock` page. `public_url` must be
+  the exact canonical HTTPS URL the flock can fetch, and the host clock must be
+  synchronized. A flock is optional; direct URLs and invites never depend on
+  one. See `docs/flock.md`.
 - Retention: off by default. The owner enables a global message cap through
   `PATCH /api/v1/nest/retention`; there is no TOML or environment setting.
   Eviction is asynchronous, deletes oldest messages first in batches, queues
@@ -278,6 +293,9 @@ Requirements:
       community's backup and disk budget before inviting members.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
+- [ ] If discovery is wanted, set the canonical `public_url`, synchronize the
+      clock, and register the nest with `nest flock register`. Keep the admin
+      listener private; use an SSH tunnel for `/flock`.
 - [ ] Schedule encrypted `nest backup` archives and test a `nest restore` into a
       disposable directory; the archive contains private keys.
 - [ ] Back up before every upgrade; confirm migrations applied cleanly with

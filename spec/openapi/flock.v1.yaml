@@ -10,7 +10,7 @@ info:
     All IDs, keys, signatures, challenges, tokens, and hostnames in examples are
     test-only values. Behavioral rules that JSON Schema cannot express live in
     `docs/flock.md`.
-  version: 1.0.0-rc.1
+  version: 1.0.0-rc.2
   license:
     name: AGPL-3.0-or-later
     identifier: AGPL-3.0-or-later

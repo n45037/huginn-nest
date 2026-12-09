@@ -5,13 +5,15 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 voice, video, and sandboxed Lua scripting.
 
-**Status:** N13 hardening and release complete. The binary serves health,
+**Status:** N14 integration feedback complete. The binary serves health,
 readiness, nest info, the well-known document, the v1 auth flow, invite-only
-registration, room/channel CRUD, member list/lookup/nickname, role CRUD, channel
-messages, attachment upload/download, reactions, owner-only retention settings,
-voice roster/join/update/leave/moderation, and the WebSocket gateway at
+registration, owner-editable nest metadata, user profiles, room/channel CRUD,
+member list/lookup/nickname, role CRUD, channel messages, typing indicators,
+attachment upload/download, reactions, owner-only retention settings, voice
+roster/join/update/leave/moderation, and the WebSocket gateway at
 `/gateway/v1` with heartbeats, resume, presence, member/role/reaction/prune/
-voice dispatches, channel-audience filtering, and `VOICE_SIGNAL`. Voice and video
+room/channel/typing/voice dispatches, channel-audience filtering, and
+`VOICE_SIGNAL`. Voice and video
 media are Opus/VP8/VP9 RTP through an embedded Pion v4 SFU with ICE/TURN
 configuration, simulcast layer selection, and screen-share forwarding. Lua
 scripts run opt-in in a sandboxed child process with capability-gated message,
@@ -20,9 +22,10 @@ serves Prometheus metrics and optional pprof; `nest backup`/`restore` produce
 verified archives of the database, keys, and attachments; `nest db` reports
 migration status and SQLite integrity. SQLite, the nest identity and auth signing
 keys, default community bootstrap, Docker packaging, GoReleaser releases, and CI
-work. The vendored protocol snapshot is pinned at `1.0.0-rc.1`.
-Kick/ban/timeout endpoints, role assignment over HTTP, and a Lua admin API are
-not in the pinned contract; they remain operator commands.
+work. The nest signs and submits its own flock listings through the operator
+CLI or the private admin page. The vendored protocol snapshot is pinned at
+`1.0.0-rc.2`. Kick/ban/timeout endpoints, role assignment over HTTP, and a Lua
+admin API are not in the pinned contract; they remain operator commands.
 
 ## Quick start
 
@@ -64,7 +67,9 @@ TOML values.
 | GET | `/readyz` | Readiness; 503 when SQLite is unreachable |
 | GET | `/.well-known/huginn` | Normative nest discovery document |
 | GET | `/.well-known/huginn-nest.json` | Deprecated alias of the discovery document |
-| GET | `/api/v1/nest` | Public nest metadata, stats, features, and limits |
+| GET/PATCH | `/api/v1/nest` | Public nest metadata; owner-only update |
+| GET/PATCH | `/api/v1/users/@me` | Read or update the authenticated profile |
+| GET | `/api/v1/users/{user_id}` | Read another member's profile |
 | POST | `/api/v1/auth/challenge` | Issue a single-use Ed25519 challenge |
 | POST | `/api/v1/auth/register` | Create an account and return a token pair |
 | POST | `/api/v1/auth/verify` | Authenticate an existing account |
@@ -77,6 +82,7 @@ TOML values.
 | GET/PATCH/DELETE | `/api/v1/nest/channels/{channel_id}` | Read, update, or delete a channel |
 | WS | `/gateway/v1` | v1 gateway: HELLO, IDENTIFY, READY, HEARTBEAT, DISPATCH |
 | GET/POST | `/api/v1/channels/{channel_id}/messages` | List or create channel messages |
+| POST | `/api/v1/channels/{channel_id}/typing` | Publish a rate-limited typing indicator |
 | GET/PATCH/DELETE | `/api/v1/channels/{channel_id}/messages/{message_id}` | Read, edit, or delete a message |
 | GET | `/api/v1/nest/members` | List members ordered by join time |
 | GET/PATCH | `/api/v1/nest/members/{user_id}` | Read a member or update a nickname |
@@ -90,7 +96,7 @@ TOML values.
 | PATCH | `/api/v1/channels/{channel_id}/voice/{user_id}` | Server-mute or server-deafen a participant |
 
 Invite management and member role assignment are not in the pinned
-`1.0.0-rc.1` contract. Use the local operator commands instead of inventing
+`1.0.0-rc.2` contract. Use the local operator commands instead of inventing
 endpoints:
 
 ```bash
@@ -106,6 +112,10 @@ nest lua enable <name|id>
 nest lua disable <name|id>
 nest lua logs [--limit 50] <name|id>
 nest lua remove <name|id>
+nest flock register --url https://flock.example.com
+nest flock update --url https://flock.example.com
+nest flock delete --url https://flock.example.com
+nest flock status --url https://flock.example.com
 nest backup <archive.tar.gz>
 nest restore <archive.tar.gz> --into <empty-data-dir>
 nest db status

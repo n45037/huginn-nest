@@ -16,7 +16,8 @@ Vendor the **entire snapshot directory**, not a hand-picked copy of `openapi/`,
 - the contract documents under `docs/`, except `PLAN.md` and `PROGRESS.md`
 - `manifest.json`, with a SHA-256 for every file
 
-The first release candidate is `1.0.0-rc.1` (`spec-v1.0.0-rc.1`). The old
+The current release candidate is `1.0.0-rc.2` (`spec-v1.0.0-rc.2`). The
+earlier `1.0.0-rc.1` tag remains an immutable historical candidate; the
 `spec-v1.0.0-draft` tag is only the P01 fragment and MUST NOT be vendored.
 
 ## 2. Build and vendor
@@ -24,7 +25,7 @@ The first release candidate is `1.0.0-rc.1` (`spec-v1.0.0-rc.1`). The old
 In `huginn-protocol`, check out the release tag and build the snapshot:
 
 ```bash
-git checkout spec-v1.0.0-rc.1
+git checkout spec-v1.0.0-rc.2
 make snapshot
 ```
 
@@ -51,7 +52,7 @@ same tag and run it against the vendored copy:
 - uses: actions/checkout@v4
   with:
     repository: n45037/huginn-protocol
-    ref: spec-v1.0.0-rc.1
+    ref: spec-v1.0.0-rc.2
     path: protocol
 - uses: actions/setup-node@v4
   with:
@@ -107,13 +108,13 @@ artifact, or use hand-written types. The JSON Schemas remain normative.
 
 `1.0.0` is not cut until:
 
-1. `huginn-nest` vendors `1.0.0-rc.1`, records its source, and passes the
+1. `huginn-nest` vendors `1.0.0-rc.2`, records its source, and passes the
    contract check.
 2. `huginn-flock` does the same.
 3. `huginn-client` does the same, or the compatibility matrix records an
    explicit approved exception.
 4. No downstream report requires a wire change. If one does, the protocol is
-   fixed and `1.0.0-rc.2` is published; `rc.1` is never moved.
+   fixed and `1.0.0-rc.3` is published; `rc.2` is never moved.
 
 The compatibility matrix in [`compatibility.md`](compatibility.md) is the
 authoritative adoption tracker.

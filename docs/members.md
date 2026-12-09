@@ -1,6 +1,6 @@
 # Members and invites — Huginn Nest
 
-Status: N06 implementation, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N06 implementation, pinned to `huginn-protocol` `1.0.0-rc.2`.
 Normative sources: the Members operations in `spec/openapi/nest.v1.yaml`,
 `spec/schemas/nest/member*.yaml`, the `member.*` event schemas,
 `spec/docs/conventions.md` section 7.4, `spec/docs/events.md` section 10, and
@@ -18,7 +18,7 @@ Normative sources: the Members operations in `spec/openapi/nest.v1.yaml`,
 
 ### Protocol gap
 
-The pinned `1.0.0-rc.1` contract has **no invite management REST surface**.
+The pinned `1.0.0-rc.2` contract has **no invite management REST surface**.
 The only normative invite behavior is the `invite_code` field on
 `POST /api/v1/auth/register` and the `registration_closed` / `invalid_invite`
 errors. The nest therefore does not invent HTTP endpoints for invite CRUD.

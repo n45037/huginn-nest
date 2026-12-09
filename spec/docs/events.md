@@ -240,6 +240,8 @@ Example (test-only values):
 `typing.start` tells channel viewers that a member is composing. It is
 advisory.
 
+- The client trigger is `POST /api/v1/channels/{channel_id}/typing`, defined in
+  `messages.md`; the request has no body and returns `204`.
 - `expires_at` is the server time after which the indicator MUST be removed.
   Servers SHOULD use a window of 5 to 10 seconds.
 - A client MAY suppress its own typing event.

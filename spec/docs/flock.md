@@ -40,7 +40,7 @@ flock well-known document (`schemas/flock/well-known.yaml`):
 
 ```json
 {
-  "spec_version": "1.0.0-rc.1",
+  "spec_version": "1.0.0-rc.2",
   "flock": {
     "name": "Example Flock",
     "description": "A test-only public directory.",

@@ -48,12 +48,15 @@ MUST pin the exact commit and record that commit and the snapshot manifest hash
 alongside `SPEC_VERSION`.
 
 - `1.0.0-draft` was the P01 draft. Its tag is an immutable historical snapshot.
-- `1.0.0-rc.1` is the first release candidate covering P02–P07. It is the first
-  snapshot downstream repositories should vendor.
-- A defect found during RC validation produces `1.0.0-rc.2`; an RC tag is never
-  moved or reused.
-- `1.0.0` is cut only after the three implementations vendor the RC snapshot and
-  pass the contract check. See [Adoption](adoption.md).
+- `1.0.0-rc.1` is the first release candidate covering P02–P07. It remains an
+  immutable historical snapshot.
+- `1.0.0-rc.2` adds the `POST /api/v1/channels/{channel_id}/typing` trigger for
+  the existing `typing.start` dispatch. It is the current snapshot downstream
+  repositories should vendor.
+- A further defect found during RC validation produces `1.0.0-rc.3`; an RC tag
+  is never moved or reused.
+- `1.0.0` is cut only after the three implementations vendor RC.2 and pass the
+  contract check. See [Adoption](adoption.md).
 
 The `spec-v1.0.0-draft` tag is an immutable P01 snapshot. Do not move it, delete
 it, or reuse the identifier.
@@ -64,6 +67,7 @@ Release tags use `spec-v<SPEC_VERSION>`:
 
 ```text
 spec-v1.0.0-rc.1
+spec-v1.0.0-rc.2
 spec-v1.1.0
 spec-v2.0.0
 ```
@@ -76,8 +80,8 @@ Rules:
 - A correction ships as a new patch or RC version and a new tag.
 - `SPEC_VERSION` and every version source MUST match the tag before tagging.
 - A tag whose version does not match `SPEC_VERSION` is invalid.
-- The stable `1.0.0` tag requires the P08 adoption gate: all three
-  implementations have vendored `1.0.0-rc.1`, recorded its manifest hash and
+- The stable `1.0.0` tag requires the P09 adoption gate: all three
+  implementations have vendored `1.0.0-rc.2`, recorded its manifest hash and
   source commit, and pass the contract check.
 
 ## Changelog

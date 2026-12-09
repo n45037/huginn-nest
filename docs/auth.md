@@ -1,6 +1,6 @@
 # Identity and auth — Huginn Nest
 
-Status: N02 identity plus N06 invite redemption, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N02 identity plus N06 invite redemption, pinned to `huginn-protocol` `1.0.0-rc.2`.
 Normative sources: `spec/docs/conventions.md` section 7,
 `spec/docs/errors.md`, and the auth operations in `spec/openapi/nest.v1.yaml`.
 This document describes the nest implementation, not new wire behavior.
@@ -14,7 +14,8 @@ This document describes the nest implementation, not new wire behavior.
 | POST | `/api/v1/auth/verify` | challenge signature | `200` token pair |
 | POST | `/api/v1/auth/refresh` | refresh token | `200` rotated token pair |
 | POST | `/api/v1/auth/logout` | refresh token | `204` always for a well-formed token |
-| GET | `/api/v1/users/@me` | bearer access token | `200` user profile |
+| GET/PATCH | `/api/v1/users/@me` | bearer access token | `200` user profile |
+| GET | `/api/v1/users/{user_id}` | bearer access token | `200` member profile |
 
 Every auth response sends `Cache-Control: no-store`. Every JSON body must be
 `application/json` (a charset parameter is accepted); anything else returns
@@ -227,12 +228,24 @@ The table is internal in N02; no admin API or retention policy exists yet.
 - **Lost nest identity key:** restore it from backup; otherwise the nest is a new
   identity to flock and clients.
 
+## Profiles
+
+Authenticated members can read any member profile with
+`GET /api/v1/users/{user_id}`. `PATCH /api/v1/users/@me` updates only the
+caller:
+
+- `display_name` is trimmed and must be 1–64 Unicode code points.
+- `avatar_url` is an HTTPS URL up to 2048 characters; explicit `null` clears it.
+- Omitting a field leaves it unchanged; an empty object is `400 invalid_request`.
+- A committed profile change emits `member.update` to every connected member.
+
+Public keys are never exposed in profile responses.
+
 ## Not implemented yet
 
-- Invite management over HTTP. The pinned `1.0.0-rc.1` contract has no invite
+- Invite management over HTTP. The pinned `1.0.0-rc.2` contract has no invite
   CRUD endpoints; N06 manages invites with `nest invite` commands. Redemption
   through `POST /auth/register` is implemented.
-- `PATCH /api/v1/users/@me` profile updates and `GET /api/v1/users/{user_id}`.
 - Role assignment over HTTP. The pinned contract makes `Member.roles` read-only;
   N07 exposes `nest member role add/remove` as an operator command.
 - Kick, ban, and timeout endpoints; `banned_until` is enforced for out-of-band

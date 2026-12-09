@@ -7,10 +7,10 @@ records what the nest implements and how versions relate.
 
 | Component | Version | Protocol snapshot | Notes |
 |---|---|---|---|
-| `huginn-nest` | 1.0.0 | 1.0.0-rc.1 | API v1, gateway v1, SQLite schema migrations `0001`–`0009` |
-| `huginn-client` | client-owned | 1.0.0-rc.1 | Must negotiate API/gateway v1 and gate optional features on `features` |
-| `huginn-flock` | flock-owned | 1.0.0-rc.1 | Listing verification only; never in the message or media path |
-| `huginn-protocol` | 1.0.0-rc.1 | itself | Normative OpenAPI, AsyncAPI, schemas, and fixtures |
+| `huginn-nest` | 1.0.0 | 1.0.0-rc.2 | API v1, gateway v1, SQLite schema migrations `0001`–`0009` |
+| `huginn-client` | client-owned | 1.0.0-rc.2 | Must negotiate API/gateway v1 and gate optional features on `features` |
+| `huginn-flock` | flock-owned | 1.0.0-rc.2 | Listing verification only; never in the message or media path |
+| `huginn-protocol` | 1.0.0-rc.2 | itself | Normative OpenAPI, AsyncAPI, schemas, and fixtures |
 
 The nest vendors the snapshot in `spec/` and records its source in
 `SPEC_SOURCE`. `make spec-check` verifies the vendored files against the
@@ -41,7 +41,7 @@ protocol checkout.
 | `video` | VP8/VP9 camera and screen-share forwarding are enabled |
 | `lua` | The sandboxed scripting runtime is enabled |
 | `search` | Reserved; currently false |
-| `flock_registration` | Reserved; currently false |
+| `flock_registration` | The nest can sign register/update/delete actions and advertise its public key |
 
 `limits.message_length` is 4000 and `limits.attachment_mb` is 25 in 1.0.0.
 

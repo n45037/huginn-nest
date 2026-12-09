@@ -34,10 +34,12 @@ import (
 )
 
 const (
-	metaNestID      = "nest_id"
-	metaNestName    = "name"
-	metaDescription = "description"
-	metaCreatedAt   = "created_at"
+	metaNestID         = "nest_id"
+	metaNestName       = "name"
+	metaDescription    = "description"
+	metaIconURL        = "icon_url"
+	metaCreatedAt      = "created_at"
+	metaMetadataEdited = "metadata_edited"
 
 	incrementalAutoVacuum = 2
 )
@@ -64,6 +66,7 @@ type Nest struct {
 	CreatedAt   time.Time
 	Name        string
 	Description string
+	IconURL     *string
 }
 
 // Open creates or opens the SQLite database with WAL journaling, a busy
@@ -200,11 +203,40 @@ func (s *Store) EnsureNest(ctx context.Context, name, description string) (Nest,
 		return Nest{}, fmt.Errorf("read nest id: %w", err)
 	}
 
-	if err := setMetaTx(ctx, tx, metaNestName, name, now); err != nil {
+	edited, err := getMetaTx(ctx, tx, metaMetadataEdited)
+	if err != nil {
 		return Nest{}, err
 	}
-	if err := setMetaTx(ctx, tx, metaDescription, description, now); err != nil {
-		return Nest{}, err
+	if edited == "1" {
+		nest.Name, err = getMetaTx(ctx, tx, metaNestName)
+		if err != nil {
+			return Nest{}, err
+		}
+		nest.Description, err = getMetaTx(ctx, tx, metaDescription)
+		if err != nil {
+			return Nest{}, err
+		}
+		icon, err := getMetaTx(ctx, tx, metaIconURL)
+		if err != nil {
+			return Nest{}, err
+		}
+		if icon != "" {
+			nest.IconURL = &icon
+		}
+	} else {
+		if err := setMetaTx(ctx, tx, metaNestName, name, now); err != nil {
+			return Nest{}, err
+		}
+		if err := setMetaTx(ctx, tx, metaDescription, description, now); err != nil {
+			return Nest{}, err
+		}
+		icon, err := getMetaTx(ctx, tx, metaIconURL)
+		if err != nil {
+			return Nest{}, err
+		}
+		if icon != "" {
+			nest.IconURL = &icon
+		}
 	}
 
 	if nest.CreatedAt.IsZero() {
@@ -222,6 +254,121 @@ func (s *Store) EnsureNest(ctx context.Context, name, description string) (Nest,
 		return Nest{}, fmt.Errorf("commit nest transaction: %w", err)
 	}
 	return nest, nil
+}
+
+// UpdateNestMetadataInput is a partial owner update of public nest metadata.
+type UpdateNestMetadataInput struct {
+	Name           *string
+	Description    *string
+	DescriptionSet bool
+	IconURL        *string
+	IconURLSet     bool
+	Now            time.Time
+}
+
+// UpdateNestMetadata persists owner-edited public metadata. Once edited, the
+// values are no longer overwritten from configuration on restart.
+func (s *Store) UpdateNestMetadata(ctx context.Context, input UpdateNestMetadataInput) (Nest, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Nest{}, fmt.Errorf("begin nest metadata transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	now := input.Now
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	if input.Name != nil {
+		if err := setMetaTx(ctx, tx, metaNestName, *input.Name, now); err != nil {
+			return Nest{}, err
+		}
+	}
+	if input.DescriptionSet {
+		value := ""
+		if input.Description != nil {
+			value = *input.Description
+		}
+		if err := setMetaTx(ctx, tx, metaDescription, value, now); err != nil {
+			return Nest{}, err
+		}
+	}
+	if input.IconURLSet {
+		value := ""
+		if input.IconURL != nil {
+			value = *input.IconURL
+		}
+		if err := setMetaTx(ctx, tx, metaIconURL, value, now); err != nil {
+			return Nest{}, err
+		}
+	}
+	if err := setMetaTx(ctx, tx, metaMetadataEdited, "1", now); err != nil {
+		return Nest{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Nest{}, fmt.Errorf("commit nest metadata: %w", err)
+	}
+	return s.Nest(ctx)
+}
+
+// Nest returns the current persisted nest metadata.
+func (s *Store) Nest(ctx context.Context) (Nest, error) {
+	var nest Nest
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM nest_meta WHERE key = ?`, metaNestID).Scan(&nest.ID); err != nil {
+		return Nest{}, err
+	}
+	var err error
+	nest.Name, err = s.MetaValue(ctx, metaNestName)
+	if err != nil {
+		return Nest{}, err
+	}
+	nest.Description, err = s.MetaValue(ctx, metaDescription)
+	if err != nil {
+		return Nest{}, err
+	}
+	icon, err := s.MetaValue(ctx, metaIconURL)
+	if err != nil {
+		return Nest{}, err
+	}
+	if icon != "" {
+		nest.IconURL = &icon
+	}
+	created, err := s.MetaValue(ctx, metaCreatedAt)
+	if err != nil {
+		return Nest{}, err
+	}
+	nest.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
+	if err != nil {
+		return Nest{}, fmt.Errorf("parse nest created_at: %w", err)
+	}
+	return nest, nil
+}
+
+// MetaValue reads one nest_meta value. A missing key returns an empty string.
+func (s *Store) MetaValue(ctx context.Context, key string) (string, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM nest_meta WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read nest meta %s: %w", key, err)
+	}
+	return value, nil
+}
+
+func getMetaTx(ctx context.Context, tx *sql.Tx, key string) (string, error) {
+	var value string
+	err := tx.QueryRowContext(ctx, `SELECT value FROM nest_meta WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read nest meta %s: %w", key, err)
+	}
+	return value, nil
 }
 
 func setMetaTx(ctx context.Context, tx *sql.Tx, key, value string, now time.Time) error {

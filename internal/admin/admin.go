@@ -33,15 +33,19 @@ import (
 	"github.com/gofiber/fiber/v3"
 	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
 
+	"github.com/huginn/huginn-nest/internal/flock"
 	"github.com/huginn/huginn-nest/internal/metrics"
 )
 
 // Options configures the admin app.
 type Options struct {
-	Token   string
-	Pprof   bool
-	Metrics *metrics.Metrics
-	Logger  *slog.Logger
+	Token     string
+	Pprof     bool
+	Metrics   *metrics.Metrics
+	Logger    *slog.Logger
+	Flock     *flock.Service
+	NestID    string
+	PublicURL string
 }
 
 // New builds the admin Fiber app.
@@ -67,8 +71,22 @@ func New(opts Options) *fiber.App {
 			logger.Error("admin panic recovered", "panic", recovered, "stack", string(debug.Stack()))
 		},
 	}))
+	if opts.Flock != nil {
+		app.Get("/flock", func(c fiber.Ctx) error {
+			c.Set(fiber.HeaderCacheControl, "no-store")
+			c.Set(fiber.HeaderContentSecurityPolicy, "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+			return c.Type("html").SendString(flockPage(opts.NestID, opts.PublicURL))
+		})
+	}
 	if opts.Token != "" {
 		app.Use(bearerToken(opts.Token))
+	}
+	if opts.Flock != nil {
+		handlers := flockHandlers{service: opts.Flock}
+		app.Get("/flock/status", handlers.status)
+		app.Post("/flock/register", requireJSONBody, handlers.register)
+		app.Post("/flock/update", requireJSONBody, handlers.update)
+		app.Post("/flock/delete", requireJSONBody, handlers.delete)
 	}
 
 	app.Get("/healthz", func(c fiber.Ctx) error {

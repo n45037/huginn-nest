@@ -2,7 +2,7 @@
 
 The nest can run owner-installed Lua scripts in a sandboxed child process. The
 runtime is opt-in, closed by default, and has **no wire surface** in the pinned
-`1.0.0-rc.1` protocol. Script lifecycle is an operator CLI, matching how invites
+`1.0.0-rc.2` protocol. Script lifecycle is an operator CLI, matching how invites
 and role assignment avoid inventing endpoints.
 
 ## Enabling

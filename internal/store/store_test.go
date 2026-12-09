@@ -245,6 +245,67 @@ func TestEnsureNest(t *testing.T) {
 	}
 }
 
+func TestUpdateNestMetadataSurvivesConfigRestart(t *testing.T) {
+	st := openMigratedStore(t)
+	ctx := context.Background()
+	if _, err := st.EnsureNest(ctx, "Initial", "Before."); err != nil {
+		t.Fatalf("EnsureNest: %v", err)
+	}
+	name := "Edited"
+	description := "After."
+	icon := "https://cdn.example.test/nest.png"
+	nest, err := st.UpdateNestMetadata(ctx, UpdateNestMetadataInput{
+		Name:           &name,
+		Description:    &description,
+		DescriptionSet: true,
+		IconURL:        &icon,
+		IconURLSet:     true,
+	})
+	if err != nil {
+		t.Fatalf("UpdateNestMetadata: %v", err)
+	}
+	if nest.Name != name || nest.Description != description || nest.IconURL == nil || *nest.IconURL != icon {
+		t.Fatalf("updated nest = %+v", nest)
+	}
+
+	again, err := st.EnsureNest(ctx, "Config Name", "Config description.")
+	if err != nil {
+		t.Fatalf("EnsureNest after edit: %v", err)
+	}
+	if again.Name != name || again.Description != description || again.IconURL == nil || *again.IconURL != icon {
+		t.Fatalf("config restart overwrote edited metadata: %+v", again)
+	}
+	read, err := st.Nest(ctx)
+	if err != nil {
+		t.Fatalf("Nest: %v", err)
+	}
+	if read.Name != name || read.Description != description {
+		t.Fatalf("Nest = %+v", read)
+	}
+}
+
+func TestUpdateUserProfile(t *testing.T) {
+	st := openMigratedStore(t)
+	ctx := context.Background()
+	if _, err := st.EnsureNest(ctx, "Test Nest", "test"); err != nil {
+		t.Fatalf("EnsureNest: %v", err)
+	}
+	user := registerTestUser(t, st, testPublicKey("profile-key"), "ada")
+	name := "Ada L."
+	avatar := "https://cdn.example.test/ada.png"
+	updated, err := st.UpdateUserProfile(ctx, user.ID, UpdateUserProfileInput{
+		DisplayName: &name,
+		AvatarSet:   true,
+		AvatarURL:   &avatar,
+	})
+	if err != nil {
+		t.Fatalf("UpdateUserProfile: %v", err)
+	}
+	if updated.DisplayName != name || updated.AvatarURL == nil || *updated.AvatarURL != avatar {
+		t.Fatalf("updated user = %+v", updated)
+	}
+}
+
 func TestEnsureNestPersistsAcrossReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nest.db")
 	ctx := context.Background()

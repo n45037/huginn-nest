@@ -609,8 +609,8 @@ v1 media is additive:
 - Feature flags are additive. An absent `voice` or `video` flag inherits
   `media`; a false value disables the surface.
 
-The current release candidate is `1.0.0-rc.1`; its tag includes this document.
-The old `spec-v1.0.0-draft` tag remains a P01 snapshot. Downstream repositories
+The current release candidate is `1.0.0-rc.2`; its tag includes this document.
+The earlier `1.0.0-rc.1` and `spec-v1.0.0-draft` tags remain immutable historical snapshots. Downstream repositories
 vendor a pinned release snapshot and record its manifest hash and source
 commit. See [`compatibility.md`](compatibility.md) and
 [`adoption.md`](adoption.md).

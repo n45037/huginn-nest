@@ -37,6 +37,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/metrics"
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/retention"
+	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
 )
 
@@ -62,6 +63,18 @@ type UserCounter interface {
 	CountUsers(ctx context.Context) (int64, error)
 }
 
+// ProfileStore reads and updates per-nest user profiles.
+type ProfileStore interface {
+	UserByID(ctx context.Context, userID string) (store.User, error)
+	UpdateUserProfile(ctx context.Context, userID string, input store.UpdateUserProfileInput) (store.User, error)
+}
+
+// NestMetadataStore reads and updates owner-edited public nest metadata.
+type NestMetadataStore interface {
+	Nest(ctx context.Context) (store.Nest, error)
+	UpdateNestMetadata(ctx context.Context, input store.UpdateNestMetadataInput) (store.Nest, error)
+}
+
 // LuaNotifier receives committed events for the scripting runtime. It must not
 // block the request path.
 type LuaNotifier interface {
@@ -85,12 +98,15 @@ type Options struct {
 	NestID      string
 	Name        string
 	Description string
+	IconURL     *string
 	PublicURL   string
 	PublicKey   string
 	Version     string
 	Logger      *slog.Logger
 	Store       Pinger
 	Users       UserCounter
+	Profiles    ProfileStore
+	Metadata    NestMetadataStore
 	Auth        *auth.Service
 	Community   *domain.Community
 	Members     *domain.Members
@@ -116,12 +132,15 @@ type server struct {
 	nestID       string
 	name         string
 	description  string
+	iconURL      *string
 	publicURL    string
 	publicKey    string
 	version      string
 	logger       *slog.Logger
 	store        Pinger
 	users        UserCounter
+	profiles     ProfileStore
+	metadata     NestMetadataStore
 	auth         *auth.Service
 	community    *domain.Community
 	members      *domain.Members
@@ -135,6 +154,7 @@ type server struct {
 	metrics      *metrics.Metrics
 	messageLimit *fixedWindowLimiter
 	uploadLimit  *fixedWindowLimiter
+	typingLimit  *fixedWindowLimiter
 	readyTimeout time.Duration
 }
 
@@ -161,12 +181,15 @@ func New(opts Options) *fiber.App {
 		nestID:       opts.NestID,
 		name:         opts.Name,
 		description:  opts.Description,
+		iconURL:      opts.IconURL,
 		publicURL:    publicURL,
 		publicKey:    opts.PublicKey,
 		version:      nestVersion,
 		logger:       logger,
 		store:        opts.Store,
 		users:        opts.Users,
+		profiles:     opts.Profiles,
+		metadata:     opts.Metadata,
 		auth:         opts.Auth,
 		community:    opts.Community,
 		members:      opts.Members,
@@ -179,6 +202,7 @@ func New(opts Options) *fiber.App {
 		lua:          opts.Lua,
 		metrics:      opts.Metrics,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
+		typingLimit:  newFixedWindowLimiter(1, 3*time.Second),
 		uploadLimit:  newFixedWindowLimiter(uploadRateLimit, uploadRatePeriod),
 		readyTimeout: readyTimeout,
 	}
@@ -218,6 +242,9 @@ func New(opts Options) *fiber.App {
 	app.Get("/.well-known/huginn", s.wellKnown)
 	app.Get("/.well-known/huginn-nest.json", s.deprecatedWellKnown)
 	app.Get("/api/v1/nest", s.nestInfo)
+	if s.auth != nil && s.metadata != nil {
+		app.Patch("/api/v1/nest", s.requireAuth, requireJSON, s.updateNest)
+	}
 
 	if s.auth != nil {
 		app.Post("/api/v1/auth/challenge", noStore, requireJSON, s.authChallenge)
@@ -226,6 +253,10 @@ func New(opts Options) *fiber.App {
 		app.Post("/api/v1/auth/refresh", noStore, requireJSON, s.authRefresh)
 		app.Post("/api/v1/auth/logout", noStore, requireJSON, s.authLogout)
 		app.Get("/api/v1/users/@me", noStore, s.requireAuth, s.currentUser)
+		if s.profiles != nil {
+			app.Patch("/api/v1/users/@me", noStore, s.requireAuth, requireJSON, s.updateCurrentUser)
+			app.Get("/api/v1/users/:user_id", noStore, s.requireAuth, s.getUserProfile)
+		}
 	}
 
 	if s.auth != nil && s.community != nil {
@@ -246,6 +277,7 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, s.getMessage)
 		app.Patch("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, requireJSON, s.updateMessage)
 		app.Delete("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, s.deleteMessage)
+		app.Post("/api/v1/channels/:channel_id/typing", s.requireAuth, s.sendTyping)
 		app.Put("/api/v1/channels/:channel_id/messages/:message_id/reactions/:emoji/@me", s.requireAuth, s.addReaction)
 		app.Delete("/api/v1/channels/:channel_id/messages/:message_id/reactions/:emoji/@me", s.requireAuth, s.removeReaction)
 	}

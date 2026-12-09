@@ -1,6 +1,6 @@
 # Roles and permissions — Huginn Nest
 
-Status: N07 implementation, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N07 implementation, pinned to `huginn-protocol` `1.0.0-rc.2`.
 Normative sources: `spec/docs/permissions.md`, the Roles operations in
 `spec/openapi/nest.v1.yaml`, `spec/schemas/nest/role*.yaml`,
 `spec/schemas/nest/member.yaml`, and `spec/docs/events.md` sections 10–11.
@@ -90,7 +90,7 @@ assignments take effect on the next request.
 ## Channel overwrites
 
 The resolver supports role and member overwrites with the precedence above.
-The pinned `1.0.0-rc.1` contract has **no overwrite schema or endpoint**, so N07
+The pinned `1.0.0-rc.2` contract has **no overwrite schema or endpoint**, so N07
 stores and tests them but does not expose an HTTP surface. They are written by
 store methods for a future protocol chunk.
 

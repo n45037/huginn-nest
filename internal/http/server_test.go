@@ -300,8 +300,9 @@ func TestWellKnown(t *testing.T) {
 		if !ok {
 			t.Errorf("features missing %q", feature)
 		}
-		if enabled {
-			t.Errorf("feature %q is true in N02, want false", feature)
+		want := feature == "flock_registration"
+		if enabled != want {
+			t.Errorf("feature %q = %v, want %v", feature, enabled, want)
 		}
 	}
 	if doc.Limits.MessageLength != maxMessageLength {

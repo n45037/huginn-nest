@@ -1,8 +1,9 @@
 # Messages
 
 Status: draft, v1. Defines message creation, pagination, edits, deletes,
-mentions, embeds, attachments, and reactions. Schemas live under
-`../schemas/nest/`; shared transport and error rules live in `conventions.md`.
+mentions, embeds, attachments, reactions, and typing indicators. Schemas live
+under `../schemas/nest/`; shared transport and error rules live in
+`conventions.md`.
 
 All IDs, tokens, and hostnames in examples are test-only values.
 
@@ -164,7 +165,25 @@ add and remove the authenticated member's reaction.
 - Unknown or hidden messages return `404 not_found`.
 - Reaction updates are delivered through gateway events.
 
-## 8. Gateway events
+## 8. Typing indicators
+
+`POST /api/v1/channels/{channel_id}/typing` signals that the authenticated
+member is composing in a visible channel.
+
+- The request has no body and returns `204`.
+- Requires `VIEW_CHANNEL` and `SEND_MESSAGES`.
+- Unknown or hidden channels return `404 not_found`, matching message reads.
+- The endpoint is rate-limited per member and channel. A client SHOULD send at
+  most one request every few seconds while the composer is active and MUST NOT
+  send one per keystroke. A `429 rate_limited` response is advisory; the client
+  backs off and continues composing.
+- The server emits `typing.start` to members who can view the channel. The
+  event is not persisted and does not consume a message sequence. `expires_at`
+  is authoritative; servers SHOULD use a window of 5 to 10 seconds.
+- A client MAY suppress its own typing event and MUST ignore stale replayed
+  events whose `expires_at` has passed.
+
+## 9. Gateway events
 
 Message, reaction, attachment, and typing changes produce gateway dispatches.
 The canonical payloads and audience rules are in [`events.md`](events.md):

@@ -1,125 +1,150 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-09 by OpenCode (N13 hardening and release)
+Updated: 2026-12-09 by OpenCode (N14 integration feedback)
 
 ## Hand-off
 
-- **Last session:** 2026-12-09 — completed N13 end to end.
-- **Current chunk:** N13 — Hardening and release. **Status: complete.** This is
-  the final nest chunk.
-- **Next task:** tag and publish the release (`v1.0.0`), then run cross-repo
+- **Last session:** 2026-12-09 — completed N14 integration feedback.
+- **Current chunk:** N14 — Integration feedback. **Status: complete.**
+- **Exact next task:** tag and publish the nest release, then run cross-repo
   compatibility tests in `huginn-client` and `huginn-flock` against this build.
-  Any new wire feature starts in `huginn-protocol`; do not add one here.
-- **Build/test:** `make check` is green (go vet, golangci-lint with 0 issues,
-  `go test ./...`, build). `go test -race ./...` is green. `make spec-check`
-  passes against `1.0.0-rc.1`. `git diff --check` is clean. The GoReleaser
-  config validates and `goreleaser release --snapshot --clean` builds all six
-  binaries and checksums. `docker build -t huginn-nest:n13 .` succeeds. A
-  real-binary smoke test enabled the admin listener, scraped `/metrics`, opened
-  pprof, confirmed the public listener returns 404 for `/metrics`, created a
-  backup, restored it into a fresh directory, verified the same nest ID and
-  `readyz`, and ran `nest db integrity` on both copies.
+  The protocol snapshot is `1.0.0-rc.2`; stable protocol `1.0.0` waits on the
+  client and flock adopting RC.2.
+- **Build/test:** green:
+  - `make check`: go vet, golangci-lint 0 issues, `go test ./...`, build.
+  - `go test -race ./...`: green.
+  - `make spec-check`: passes against `1.0.0-rc.2`.
+  - Real-binary smoke: public `/flock` is `404`; private `/flock` is `200` on
+    the admin listener; `/flock/status` without a URL is `400`; well-known
+    reports `1.0.0-rc.2`, `features.flock_registration=true`, and a public key.
 - **What works:**
-  - All N01–N12 behavior remains.
-  - Private admin listener (`[admin]`, `HUGINN_ADMIN_*`), disabled by default,
-    separate from the public listener. `/metrics` and optional `/debug/pprof/*`
-    are available; non-loopback binds require a token of at least 16 chars and
-    tokens are compared in constant time. Public `/metrics` is 404.
-  - Prometheus metrics: HTTP request count/duration/in-flight, Go/process
-    collectors, `nest_build_info`, message/attachment/pending-deletion gauges,
-    gateway sessions/online, Lua scripts/drops/runs/failures, and voice
-    participants/channels/forwarded RTP packets.
-  - Backup/restore: `nest backup <archive>` writes a 0600 tar.gz with a
-    `VACUUM INTO` SQLite snapshot, both private keys, all attachments, and a
-    versioned SHA-256 manifest. `nest restore <archive> --into <dir>` verifies
-    every entry, rejects traversal/symlinks/duplicates, requires an empty target,
-    extracts to a sibling temp dir, and renames into place.
-  - `nest db status` compares applied and embedded migrations; `nest db
-    integrity` runs `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
-  - Security headers on every public response: nosniff, DENY framing,
-    no-referrer, deny-all CSP, same-origin resource policy, restrictive
-    permissions policy, and HSTS only for an HTTPS `public_url`. JSON bodies are
-    capped at 1 MiB before binding.
-  - Release: `.goreleaser.yaml` for linux/darwin/windows amd64/arm64 with
-    version ldflags, archives, checksums, changelog, and snapshot support;
-    tag-triggered `.github/workflows/release.yml` runs `make check`, publishes
-    release artifacts, and pushes multi-arch GHCR images. CI validates the
-    GoReleaser config.
-  - Docs: new `docs/operations.md`, `docs/upgrade.md`, `docs/compatibility.md`,
-    `CHANGELOG.md`; updated README, architecture, security, deployment, PLAN,
-    example config, and `.env.example`.
-- **What is stubbed/broken:**
-  - No tag or GitHub release has been published from this machine; the final
-    `v1.0.0` tag/release is an operator action.
-  - Metrics cover lifecycle and packet counts, not RTP jitter, loss, REMB,
-    selected layer, or per-script latency. These remain a N13+ observability
-    gap; no alerting rules ship in the repo.
-  - pprof is adapted through `httptest`, so long CPU/trace profiles are buffered
-    rather than streamed. Use short profiles or attach a debugger for long runs.
-  - There is no distributed tracing, no OpenTelemetry, and no metrics
-    persistence.
-  - Backups do not include `nest.toml`, reverse-proxy config, or TURN secrets;
-    restore those separately. Archives are not encrypted by the nest.
-  - No downgrade path after migrations; restore a backup instead.
-  - The release workflow publishes to GHCR and GitHub Releases, but has not been
-    executed on CI from this session.
-  - Earlier gaps remain: kick/ban/timeout, `member.remove`, role assignment over
-    HTTP, user profile update/lookup, read states, typing, thumbnails, standalone
-    reaction list, persisted gateway sequences, trusted-proxy config, audit
-    retention, TURN credential refresh, Lua instruction accounting/UTF-8, and a
-    Lua/command wire surface.
+  - N01–N13 remain intact.
+  - `internal/flock` discovers a flock through
+    `/.well-known/huginn-flock.json`, requires API `v1`, uses the advertised
+    same-origin `api.base_url`, obtains a single-use challenge, signs the exact
+    canonical bytes with the nest key, and performs register/update/delete/
+    status. Unit tests verify the canonical bytes, origin binding, HTTP
+    restrictions, 404 status handling, and signed-action flow.
+  - `nest flock register|update|delete|status --url` works against the same
+    config and data directory as `serve`.
+  - The private admin listener serves a self-contained HTML/CSS/JS page at
+    `/flock`. It shows the nest ID/public URL, stores the admin token in
+    `sessionStorage`, remembers flock URLs in browser storage, and offers
+    register/update/delete/status. The nest key never reaches the browser.
+  - `features.flock_registration` is true. The well-known document includes the
+    nest public key.
+  - `PATCH /api/v1/nest` is owner-only and persists `name`, `description`, and
+    `icon_url`. Once edited, `HUGINN_NAME`/`HUGINN_DESCRIPTION` no longer
+    overwrite the stored values on restart.
+  - `PATCH /api/v1/users/@me` updates display name and avatar;
+    `GET /api/v1/users/{user_id}` returns a member profile. Profile changes
+    emit `member.update`.
+  - `POST /api/v1/channels/{channel_id}/typing` returns `204`, requires
+    `VIEW_CHANNEL` and `SEND_MESSAGES`, rate-limits to one accepted request per
+    three seconds per member/channel, returns `429` with `Retry-After`, and
+    emits a non-persistent `typing.start` with an eight-second expiry.
+  - Room and channel create/update/delete now emit `room.create`,
+    `room.update`, `room.delete`, `channel.create`, `channel.update`, and
+    `channel.delete` with the documented audiences.
+  - Docs updated: `docs/flock.md`, README, deployment, architecture, auth,
+    messages, gateway, compatibility, PLAN, and CHANGELOG.
+- **What is stubbed or broken:**
+  - `member.remove` is still defined but has no producer. There is no kick,
+    ban, timeout, self-leave, or membership-removal flow in the pinned
+    contract; this remains a moderation-scope gap.
+  - Role assignment over HTTP, kick/ban/timeout, read states, standalone
+    reaction listing, thumbnails, and a Lua wire/admin surface remain outside
+    the pinned contract or out of this scope.
+  - The flock page is available only when `[admin]` is enabled. If the admin
+    token is empty, the listener is loopback-only by config validation; do not
+    bind it beyond loopback without a token.
+  - No live end-to-end run against a real `huginn-flock` was performed in this
+    session. The unit tests use an in-process fake flock.
+  - `channel.delete` is published before the delete so the audience check can
+    still resolve; a failed delete after publication leaves clients to refetch.
+  - No release tag or GitHub release was cut from this machine.
 - **Traps:**
-  - Migration order is `0001_init` … `0009_lua`. N13 adds no migration. Never
-    edit an applied migration.
-  - The admin listener is deliberately separate. Do not mount `/metrics` or
-    `/debug/pprof` on the public app.
-  - `admin.host` non-loopback without a token is a config error. Keep it that
-    way; the token is never logged.
-  - HTTP metrics use `c.Route().Path` for cardinality. Never label by raw path or
-    request ID.
-  - `limitJSONBody` only inspects `application/json`; multipart uploads use the
-    global Fiber limit and the attachment validators. Keep both paths.
-  - Security headers are installed before request ID/logging/spec-version
-    middleware so early errors still carry them.
-  - Backups include `nest_ed25519.key` and `auth_ed25519.key`; the archive is a
-    secret. `Create` requires the nest key; auth key is included when present.
-  - `VACUUM INTO` is used for consistency. Do not replace it with a file copy of
-    a live database.
-  - Archive entries are allowlisted (`manifest.json`, `nest.db`, both key names,
-    `attachments/<valid-key>`); restore re-verifies hashes and rejects
-    traversal/symlinks/duplicates. Do not relax this.
-  - `nest restore` accepts the archive before or after `--into` only because of
-    the manual pre-parse; Go's `flag` stops at the first positional.
-  - GoReleaser runs `go mod tidy`; do not let it rewrite unrelated dependency
-    blocks. Keep `dist/` gitignored.
-  - Dockerfile version labels require `ARG VERSION` in the final stage; the
-    build stage ARG does not carry over.
-  - Keep `_txlock=immediate`, the unconditional message-count triggers, and the
-    retention/attachment/Lua worker shutdown ordering.
+  - The admin page is intentionally served before the admin bearer middleware
+    so a browser can load it. The JSON action endpoints are behind the token;
+    do not move the page onto the public listener.
+  - The page injects the nest ID/public URL as a JSON object, not HTML-escaped
+    text. Keep `json.Marshal` escaping; never interpolate raw user input into
+    the script.
+  - Plain HTTP flock URLs are accepted only for loopback hosts in
+    `env = "development"`. Production requires HTTPS.
+  - Keep the host clock synchronized. The signed timestamp must be within 300
+    seconds of the flock.
+  - `public_url` must be the exact canonical HTTPS URL the flock fetches. A
+    trailing slash, query, fragment, userinfo, or path mismatch fails
+    verification.
+  - After a public nest metadata change, run `nest flock update` so the flock
+    listing snapshot is refreshed. The nest does not auto-update the directory.
+  - Typing is REST-only. Do not add a `TYPING` gateway opcode; the server emits
+    the existing `typing.start` dispatch after the endpoint commits.
+  - Nest metadata is persisted and locked after the first owner edit. Do not
+    make `EnsureNest` overwrite it from config again.
+  - `GET /api/v1/users/@me` is registered before `/:user_id`; preserve that
+    ordering.
+  - `channel.delete` carries `{channel_id, room_id}`; `room.delete` carries
+    `{room_id}` and is the only room event on cascade.
+  - `member.remove` is still unproduced; do not add a fake emission without a
+    real removal flow.
+  - Vendored `spec/` is `1.0.0-rc.2`; never edit it by hand. Use
+    `make sync-spec`.
 - **Commands:**
-  - `make check`, `go test -race ./...`, `make spec-check`, `git diff --check`
-  - `make release-snapshot` (requires GoReleaser v2)
-  - `docker build -t huginn-nest:n13 .`
-  - `HUGINN_ADMIN_ENABLED=true HUGINN_ADMIN_PORT=9090 go run ./cmd/nest serve`
-  - `curl -fsS http://127.0.0.1:9090/metrics`
-  - `nest backup /secure/backups/nest.tar.gz`
-  - `nest restore /secure/backups/nest.tar.gz --into /srv/huginn/data`
-  - `nest db status`, `nest db integrity`
-  - `git tag v1.0.0 && git push origin v1.0.0` (operator action; triggers release)
+  - `make check`, `go test -race ./...`, `make spec-check`
+  - `go run ./cmd/nest serve`
+  - `HUGINN_ADMIN_ENABLED=true HUGINN_ADMIN_PORT=9090 HUGINN_ADMIN_TOKEN=... go run ./cmd/nest serve`
+  - `nest flock register --url https://flock.example.com`
+  - `nest flock update --url https://flock.example.com`
+  - `nest flock delete --url https://flock.example.com`
+  - `nest flock status --url https://flock.example.com`
+  - `ssh -L 9090:127.0.0.1:9090 user@nest-host` then open
+    `http://127.0.0.1:9090/flock`
 - **Open questions / protocol gaps:**
-  - The pinned contract still has no Lua admin/command surface, member-remove
-    flow, kick/ban/timeout, role assignment, read states, or typing. Those start
-    in `huginn-protocol` if they are still wanted.
-  - Release signing (cosign/minisign) and SBOM generation are not configured;
-    checksums are provided.
-  - The admin listener is HTTP by default. If it is exposed beyond loopback, put
-    it behind a private TLS proxy or a service mesh; the token is not a
-    substitute for transport encryption.
-  - Cross-repo compatibility (client/flock) is not exercised in this repository;
-    it needs a disposable nest and the other repos' test harnesses.
-  - The project has no published release yet; the tag is the next step.
+  - `member.remove` needs a protocol-defined removal flow. Kick/ban/timeout and
+    role assignment over HTTP are still missing from v1.
+  - The protocol stable `1.0.0` gate now needs `huginn-client` and
+    `huginn-flock` to vendor `1.0.0-rc.2` and pass the contract check.
+  - The reference client needs room/channel management, typing sends, profile
+    editing, and room/channel event application against this build.
+  - A live flock registration smoke test should be run once a real flock is
+    available.
+
+## Current state
+
+| Item | State |
+|---|---|
+| Git repository | `main`, N14 changes on top of N13 |
+| Protocol snapshot | `1.0.0-rc.2`, manifest verified |
+| Feature flags | `flock_registration=true`; `voice`/`video` follow media config; `lua` follows config; `search=false` |
+| Flock registration | CLI + private `/flock` page + signed client |
+| Missing REST surface | none from the vendored nest OpenAPI; `PATCH /nest`, `PATCH /users/@me`, `GET /users/{id}`, typing implemented |
+| Gateway events | message, reaction, prune, member add/update, role, presence, voice, room, channel, typing; `member.remove` unproduced |
+| Profile/nest metadata | owner/self update persisted |
+| Typing | `POST /channels/{id}/typing`, 1/3s per member/channel, 8s expiry |
+| Admin page | `/flock` on the private admin listener |
+| Tests | `make check`, race, spec-check green |
+| Current chunk | N14 complete |
+| Next | release tag + cross-repo client/flock compatibility |
 
 ## Session log
+
+### 2026-12-09 — N14 integration feedback
+- Vendored `1.0.0-rc.2` and updated `SPEC_SOURCE`/`SPEC_VERSION`/`version.SpecVersion`.
+- Added `internal/flock` with well-known discovery, challenge/signature flow,
+  register/update/delete/status, HTTP-origin validation, and unit tests.
+- Added `nest flock` CLI commands and the private `/flock` admin page with
+  embedded HTML/CSS/JS.
+- Added owner-only nest metadata updates with persistent lock semantics and
+  tests.
+- Added self profile update and member profile lookup.
+- Added the typing endpoint, rate limiter, `typing.start` publication, and tests.
+- Added room/channel gateway dispatches and tests.
+- Updated README, deployment, architecture, auth, messages, gateway,
+  compatibility, PLAN, CHANGELOG, and example comments.
+- Verified `make check`, `go test -race ./...`, `make spec-check`, and a
+  real-binary admin-page smoke test.
 
 ### 2026-12-09 — N13 hardening and release
 - Materialized `plans/13-hardening-release.md`.

@@ -1,6 +1,6 @@
 # Attachments and reactions — Huginn Nest
 
-Status: N08 implementation, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N08 implementation, pinned to `huginn-protocol` `1.0.0-rc.2`.
 Normative sources: `spec/docs/messages.md` sections 6–8,
 `spec/docs/events.md` section 7, the Attachments/Reactions operations in
 `spec/openapi/nest.v1.yaml`, and the attachment/reaction/message schemas.

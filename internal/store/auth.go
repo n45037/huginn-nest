@@ -541,6 +541,55 @@ func (s *Store) AuthPrincipal(ctx context.Context, userID, familyID string, now 
 	return user, nil
 }
 
+// UpdateUserProfileInput is a partial self-update of the authenticated user.
+type UpdateUserProfileInput struct {
+	DisplayName *string
+	AvatarSet   bool
+	AvatarURL   *string
+	Now         time.Time
+}
+
+// UpdateUserProfile updates the display name and/or avatar of one user.
+func (s *Store) UpdateUserProfile(ctx context.Context, userID string, input UpdateUserProfileInput) (User, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, fmt.Errorf("begin profile transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	user, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.id = ?`, userID))
+	if err != nil {
+		return User{}, err
+	}
+	if input.DisplayName != nil {
+		user.DisplayName = *input.DisplayName
+	}
+	if input.AvatarSet {
+		user.AvatarURL = input.AvatarURL
+	}
+	now := input.Now
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	user.UpdatedAt = now
+	var avatar any
+	if user.AvatarURL != nil {
+		avatar = *user.AvatarURL
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE users SET display_name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`,
+		user.DisplayName, avatar, protocol.FormatTimestamp(now), userID,
+	); err != nil {
+		return User{}, fmt.Errorf("update profile: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return User{}, fmt.Errorf("commit profile: %w", err)
+	}
+	return user, nil
+}
+
 // SetUserBannedUntil sets or clears an account ban. Moderation endpoints and
 // policies land in N07; this is the store primitive they use.
 func (s *Store) SetUserBannedUntil(ctx context.Context, userID string, until *time.Time, now time.Time) error {

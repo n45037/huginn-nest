@@ -35,6 +35,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/config"
 	"github.com/huginn/huginn-nest/internal/domain"
+	"github.com/huginn/huginn-nest/internal/flock"
 	"github.com/huginn/huginn-nest/internal/gateway"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
@@ -91,6 +92,8 @@ func run(args []string) int {
 		return memberCommand(args)
 	case "lua":
 		return luaCommand(args)
+	case "flock":
+		return flockCommand(args)
 	case "backup":
 		if len(args) != 1 {
 			fmt.Fprintln(os.Stderr, "nest backup: exactly one archive path is required")
@@ -105,7 +108,7 @@ func run(args []string) int {
 		printUsage(os.Stdout)
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, member, lua, backup, restore, db, version)\n", command)
+		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, member, lua, flock, backup, restore, db, version)\n", command)
 		return 2
 	}
 }
@@ -116,6 +119,7 @@ func printUsage(out *os.File) {
   nest invite <command>     manage invites (create, list, revoke)
   nest member <command>     manage member roles (roles, role add/remove)
   nest lua <command>        manage scripts (add, list, enable, disable, logs, remove)
+  nest flock <command>      manage this nest's flock listing (register, update, delete, status)
   nest backup <archive>     write a secret archive of the database, keys, and attachments
   nest restore <archive>    restore into an empty data directory (--into <dir>)
   nest db <status|integrity> inspect migrations or run SQLite integrity checks
@@ -178,6 +182,17 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	keypair, err := nestkey.LoadOrCreate(cfg.NestKeyPath())
 	if err != nil {
 		logger.Error("nest key unavailable", "error", err)
+		return 1
+	}
+
+	flockService, err := flock.New(flock.Config{
+		NestID:    nest.ID,
+		PublicURL: cfg.PublicURL,
+		Signer:    keypair,
+		AllowHTTP: cfg.Env == "development",
+	})
+	if err != nil {
+		logger.Error("flock client unavailable", "error", err)
 		return 1
 	}
 
@@ -320,12 +335,15 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		NestID:      nest.ID,
 		Name:        nest.Name,
 		Description: nest.Description,
+		IconURL:     nest.IconURL,
 		PublicURL:   cfg.PublicURL,
 		PublicKey:   keypair.PublicKeyBase64(),
 		Version:     version.Version,
 		Logger:      logger,
 		Store:       st,
 		Users:       st,
+		Profiles:    st,
+		Metadata:    st,
 		Auth:        authService,
 		Community:   community,
 		Members:     members,
@@ -357,10 +375,13 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 			return 1
 		}
 		adminApp := admin.New(admin.Options{
-			Token:   cfg.Admin.Token,
-			Pprof:   cfg.Admin.Pprof,
-			Metrics: metricsRegistry,
-			Logger:  logger,
+			Token:     cfg.Admin.Token,
+			Pprof:     cfg.Admin.Pprof,
+			Metrics:   metricsRegistry,
+			Logger:    logger,
+			Flock:     flockService,
+			NestID:    nest.ID,
+			PublicURL: cfg.PublicURL,
 		})
 		adminDone = make(chan struct{})
 		go func() {

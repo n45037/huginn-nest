@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -225,6 +226,34 @@ func (s *server) createMessage(c fiber.Ctx) error {
 		status = fiber.StatusOK
 	}
 	return c.Status(status).JSON(response)
+}
+
+type typingStartEvent struct {
+	ChannelID string `json:"channel_id"`
+	UserID    string `json:"user_id"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// sendTyping publishes a non-persistent typing.start event. The endpoint is
+// deliberately advisory and rate-limited so a keystroke cannot become a
+// gateway flood.
+func (s *server) sendTyping(c fiber.Ctx) error {
+	principal := currentPrincipal(c)
+	channelID := c.Params("channel_id")
+	if _, err := s.requireChannelPermission(c, channelID, permissions.SendMessages); err != nil {
+		return err
+	}
+	allowed, retryAfter := s.typingLimit.allow(principal.User.ID + ":" + channelID)
+	if !allowed {
+		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(retryAfter))
+		return writeAPIError(c, fiber.StatusTooManyRequests, "rate_limited", "Typing is rate limited.", map[string]any{"retry_after": retryAfter})
+	}
+	s.publishChannelEvent(channelID, "typing.start", typingStartEvent{
+		ChannelID: channelID,
+		UserID:    principal.User.ID,
+		ExpiresAt: protocol.FormatTimestamp(time.Now().UTC().Add(8 * time.Second)),
+	})
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func (s *server) getMessage(c fiber.Ctx) error {

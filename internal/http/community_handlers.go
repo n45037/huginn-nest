@@ -175,7 +175,9 @@ func (s *server) createRoom(c fiber.Ctx) error {
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
-	return c.Status(fiber.StatusCreated).JSON(roomJSON(room))
+	response := roomJSON(room)
+	s.publishGateway("room.create", response)
+	return c.Status(fiber.StatusCreated).JSON(response)
 }
 
 func (s *server) getRoom(c fiber.Ctx) error {
@@ -201,16 +203,20 @@ func (s *server) updateRoom(c fiber.Ctx) error {
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
-	return c.JSON(roomJSON(room))
+	response := roomJSON(room)
+	s.publishGateway("room.update", response)
+	return c.JSON(response)
 }
 
 func (s *server) deleteRoom(c fiber.Ctx) error {
 	if err := s.requirePermission(c, permissions.ManageChannels); err != nil {
 		return err
 	}
-	if err := s.community.DeleteRoom(c.Context(), c.Params("room_id")); err != nil {
+	roomID := c.Params("room_id")
+	if err := s.community.DeleteRoom(c.Context(), roomID); err != nil {
 		return s.writeDomainError(c, err)
 	}
+	s.publishGateway("room.delete", map[string]string{"room_id": roomID})
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
@@ -275,7 +281,9 @@ func (s *server) createChannel(c fiber.Ctx) error {
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
-	return c.Status(fiber.StatusCreated).JSON(channelJSON(channel))
+	response := channelJSON(channel)
+	s.publishChannelEvent(channel.ID, "channel.create", response)
+	return c.Status(fiber.StatusCreated).JSON(response)
 }
 
 func (s *server) getChannel(c fiber.Ctx) error {
@@ -308,14 +316,26 @@ func (s *server) updateChannel(c fiber.Ctx) error {
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
-	return c.JSON(channelJSON(channel))
+	response := channelJSON(channel)
+	s.publishChannelEvent(channel.ID, "channel.update", response)
+	return c.JSON(response)
 }
 
 func (s *server) deleteChannel(c fiber.Ctx) error {
 	if err := s.requirePermission(c, permissions.ManageChannels); err != nil {
 		return err
 	}
-	if err := s.community.DeleteChannel(c.Context(), c.Params("channel_id")); err != nil {
+	channelID := c.Params("channel_id")
+	channel, err := s.community.GetChannel(c.Context(), channelID)
+	if err != nil {
+		return s.writeDomainError(c, err)
+	}
+	// Publish before the delete so the channel audience check still resolves.
+	s.publishChannelEvent(channelID, "channel.delete", map[string]string{
+		"channel_id": channelID,
+		"room_id":    channel.RoomID,
+	})
+	if err := s.community.DeleteChannel(c.Context(), channelID); err != nil {
 		return s.writeDomainError(c, err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)

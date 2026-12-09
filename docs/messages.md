@@ -1,7 +1,7 @@
 # Messages — Huginn Nest
 
 Status: N05 messaging plus N08 attachments/reactions and N09 retention, pinned to
-`huginn-protocol` `1.0.0-rc.1`.
+`huginn-protocol` `1.0.0-rc.2`.
 Normative sources: `spec/docs/messages.md`, the message operations in
 `spec/openapi/nest.v1.yaml`, `spec/schemas/nest/message*.yaml`, and
 `spec/docs/events.md`.
@@ -199,7 +199,8 @@ After a committed mutation the nest publishes:
   after an eviction batch commits. It is channel-scoped, carries the oldest
   surviving boundary (or `null`), and is never emitted while retention is
   disabled.
-- Typing events are not emitted yet.
+- `typing.start` is emitted from `POST /api/v1/channels/{channel_id}/typing`;
+  it is rate-limited per member and channel and is never persisted.
 - Users who have never connected have no gateway stream; they refetch through
   REST.
 
@@ -207,8 +208,6 @@ After a committed mutation the nest publishes:
 
 - The pinned contract has no read-state/unread REST or gateway surface. No
   endpoint or field was invented.
-- `typing.start` has a dispatch schema but no client opcode or REST trigger in
-  v1. The event is not emitted until the protocol defines a trigger.
 - Role mentions: the `mentionable` flag exists, but the pinned message schema
   carries only user summaries, so role mentions are not emitted.
 - There is no thumbnail field; only image width/height are stored.

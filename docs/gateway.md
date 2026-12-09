@@ -2,7 +2,7 @@
 
 Status: N04 lifecycle plus N05 message, N06 member, N07 role/permission,
 N08 attachment/reaction, and N09 retention dispatches, pinned to
-`huginn-protocol` `1.0.0-rc.1`.
+`huginn-protocol` `1.0.0-rc.2`.
 Normative sources: `spec/docs/gateway.md`, `spec/docs/events.md`,
 `spec/docs/errors.md`, `spec/asyncapi/gateway.v1.yaml`, and the JSON Schemas in
 `spec/schemas/gateway/`.
@@ -184,9 +184,10 @@ The first event source in N04 is `presence.update`:
 N05 adds `message.create`, `message.update`, and `message.delete` dispatches
 from the message REST handlers. N06 adds `member.add` and `member.update`; N07
 adds role events; N08 adds `reaction.add` and `reaction.remove`; N09 adds
-`messages.pruned`; N10 adds channel-scoped `voice.state` and `voice.speaking`.
-Room, channel, and typing dispatches are not emitted yet. The hub exposes
-`Publish` and `PublishToUser` for the chunks that add them.
+`messages.pruned`; N10 adds channel-scoped `voice.state` and `voice.speaking`;
+N14 adds `room.*`, `channel.*`, and `typing.start`. Room events are nest-scoped;
+channel and typing events are channel-scoped. `member.remove` remains defined
+but unproduced until a removal flow exists.
 
 ## Reaction events
 

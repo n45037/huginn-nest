@@ -8,6 +8,21 @@ versioned separately by `huginn-protocol`; see `SPEC_VERSION` and
 
 ## [Unreleased]
 
+### Added
+
+- Signed flock registration: `internal/flock` well-known discovery, canonical
+  Ed25519 challenge actions, register/update/delete/status, `nest flock`
+  commands, and the private `/flock` admin page. `features.flock_registration`
+  is now true.
+- Owner-editable nest metadata through `PATCH /api/v1/nest`; owner-edited
+  values persist across restarts.
+- `PATCH /api/v1/users/@me` and `GET /api/v1/users/{user_id}` profile operations.
+- `POST /api/v1/channels/{channel_id}/typing` with a per-member/per-channel
+  rate limit and `typing.start` publication.
+- Room and channel gateway events for create, update, and delete; channel
+  events remain audience-filtered.
+- Protocol snapshot and wire version pinned to `1.0.0-rc.2`.
+
 ## [1.0.0] - 2026-12-09
 
 First public release, implementing the `huginn-protocol` `1.0.0-rc.1` snapshot.

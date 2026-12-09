@@ -8,6 +8,23 @@ A published tag is immutable.
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-09
+
+### Added
+
+- `POST /api/v1/channels/{channel_id}/typing`, the missing REST trigger for the
+  already-published `typing.start` dispatch. The request has no body, requires
+  `VIEW_CHANNEL` and `SEND_MESSAGES`, returns `204`, is rate limited per member
+  and channel, persists nothing, and emits `typing.start` to channel viewers.
+- Typing indicator semantics in `docs/messages.md` and the trigger reference in
+  `docs/events.md`.
+
+### Compatibility
+
+- RC.2 is additive to RC.1. No existing field, endpoint, event, error code, or
+  permission bit changes. Unknown clients ignore the new endpoint; updated
+  clients send it only when the dispatch and feature surface are present.
+
 ## [1.0.0-rc.1] - 2026-12-08
 
 ### Added

@@ -24,7 +24,7 @@ var Version = "dev"
 const (
 	// SpecVersion is the pinned huginn-protocol version implemented by this
 	// build. It must match SPEC_VERSION at the repository root.
-	SpecVersion = "1.0.0-rc.1"
+	SpecVersion = "1.0.0-rc.2"
 	// APIVersion is the REST API version served under /api/.
 	APIVersion = "v1"
 	// GatewayVersion is the WebSocket gateway version. The protocol uses bare

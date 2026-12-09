@@ -40,7 +40,7 @@ data/attachments/ (opaque attachment files)
 
 | Path | Responsibility |
 |---|---|
-| `cmd/nest` | CLI: `serve`, `invite`, `version`; process lifecycle and dependency wiring |
+| `cmd/nest` | CLI: `serve`, `invite`, `member`, `lua`, `flock`, `backup`, `restore`, `db`, `version`; process lifecycle and dependency wiring |
 | `internal/config` | TOML + `HUGINN_*` environment configuration, validation |
 | `internal/http` | Fiber app, routes, middleware, handlers |
 | `internal/auth` | Ed25519 challenge, registration, invite gate, tokens, REST bearer auth, rate limits |
@@ -52,7 +52,8 @@ data/attachments/ (opaque attachment files)
 | `internal/media` | Voice sessions, REST/event wire shapes, the embedded Pion v4 SFU, and `VOICE_SIGNAL` handling |
 | `internal/lua` | Sandboxed script execution, capability checks, hooks, storage, logs, and command registry |
 | `internal/metrics` | Prometheus registry, HTTP observations, and nest/gateway/Lua/voice collectors |
-| `internal/admin` | Private metrics/pprof Fiber listener with optional bearer auth |
+| `internal/flock` | Flock well-known discovery, signed challenge actions, and listing status |
+| `internal/admin` | Private metrics/pprof Fiber listener with optional bearer auth and the `/flock` operator page |
 | `internal/backup` | Verified database/key/attachment archives and traversal-safe restore |
 | `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
@@ -104,6 +105,8 @@ script messages as the script owner and resolves the owner's permissions.
 - The admin listener is a separate Fiber app with no routes on the public
   listener. It binds to loopback by default; a non-loopback bind requires a
   bearer token. Metrics are scraped on demand from live component snapshots.
+  The flock page signs with the in-process nest key; the browser never receives
+  private key material.
 - Backup archives use a SQLite `VACUUM INTO` snapshot plus the private keys and
   attachment files, with SHA-256 entries in a manifest. Restore verifies the
   manifest, rejects traversal/symlinks/duplicates, extracts into a sibling

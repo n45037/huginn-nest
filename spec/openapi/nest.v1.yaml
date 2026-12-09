@@ -10,7 +10,7 @@ info:
     All IDs, keys, tokens, and hostnames in examples are test-only values.
     Behavioral rules that JSON Schema cannot express live in
     `docs/conventions.md`.
-  version: 1.0.0-rc.1
+  version: 1.0.0-rc.2
   license:
     name: AGPL-3.0-or-later
     identifier: AGPL-3.0-or-later
@@ -1352,6 +1352,41 @@ paths:
       responses:
         '204':
           description: Message deleted or already absent.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Huginn-Spec-Version:
+              $ref: '#/components/headers/SpecVersion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/channels/{channel_id}/typing:
+    post:
+      tags:
+        - Messages
+      operationId: sendTypingIndicator
+      summary: Signal that the current member is typing
+      description: |
+        Requires `VIEW_CHANNEL` and `SEND_MESSAGES`. The request has no body and
+        returns `204`. The nest emits a non-persistent `typing.start` dispatch
+        to members who can view the channel; the event expires at `expires_at`.
+        Servers rate-limit this endpoint per member and channel and should emit
+        at most one event every few seconds, never one per keystroke. Unknown or
+        hidden channels return `404`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChannelId'
+      responses:
+        '204':
+          description: Typing indicator accepted.
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'

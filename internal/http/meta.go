@@ -92,7 +92,7 @@ type nestStats struct {
 // flags as chunks land.
 func featuresForBuild(mediaEnabled, videoEnabled, luaEnabled bool) map[string]bool {
 	return map[string]bool{
-		"flock_registration": false,
+		"flock_registration": true,
 		"lua":                luaEnabled,
 		"media":              mediaEnabled,
 		"search":             false,
@@ -118,7 +118,7 @@ func (s *server) summary() nestSummary {
 		ID:          s.nestID,
 		Name:        s.name,
 		Description: description,
-		IconURL:     nil,
+		IconURL:     s.iconURL,
 		PublicURL:   s.publicURL,
 	}
 }

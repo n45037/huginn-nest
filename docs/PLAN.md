@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N13 hardening and release complete
+Status: N14 integration feedback complete
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -251,6 +251,7 @@ Video (N11):
 | N11 Video and screen share | complete | `plans/11-video.md` |
 | N12 Lua runtime | complete | `plans/12-lua.md` |
 | N13 Hardening and release | complete | `plans/13-hardening-release.md` |
+| N14 Integration feedback | complete | `plans/14-integration-feedback.md` |
 
 Each chunk has 3–5 tasks and must fit in one session. See `AGENTS.md` for the stop rule.
 
@@ -325,9 +326,12 @@ Create ADRs in `docs/adr/` for:
   backup/restore with migration and SQLite integrity commands, GoReleaser
   binaries/checksums, a tag-triggered release workflow with multi-arch GHCR
   images, and the operations/upgrade/compatibility documentation.
-- Git repository is initialized; N01–N13 are committed on `main`.
-- `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/13-hardening-release.md` are complete.
-- Next: tag and publish the release, then run cross-repo compatibility tests in
-  `huginn-client` and `huginn-flock`. Any new wire feature starts in
+- N14 integration feedback is complete: signed flock registration with CLI and
+  the private `/flock` page, owner-editable nest metadata, user profile
+  update/lookup, the typing trigger, and room/channel gateway events.
+- Git repository is initialized; N01–N14 are committed on `main`.
+- `spec/` is the verified `huginn-protocol` `1.0.0-rc.2` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
+- `plans/01-foundation.md` through `plans/14-integration-feedback.md` are complete.
+- Next: tag and publish the nest release, then run cross-repo compatibility
+  tests in `huginn-client` and `huginn-flock`. Any new wire feature starts in
   `huginn-protocol`, not here.

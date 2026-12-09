@@ -75,7 +75,8 @@ timeout_ms = 500
 memory_mb = 32
 
 [admin]
-# Private metrics/pprof listener, separate from the public API listener.
+# Private metrics/pprof/flock operator listener, separate from the public API
+# listener. The /flock page registers this nest with a public flock.
 # Keep it loopback-only or set a bearer token before binding it elsewhere.
 enabled = false
 host = "127.0.0.1"
