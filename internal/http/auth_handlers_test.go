@@ -42,6 +42,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/invite"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
+	"github.com/huginn/huginn-nest/internal/retention"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
 	"github.com/huginn/huginn-nest/migrations"
@@ -54,13 +55,14 @@ type authTestClock struct {
 func (c *authTestClock) Now() time.Time { return c.now }
 
 type authTestEnv struct {
-	app     *fiber.App
-	store   *store.Store
-	clock   *authTestClock
-	private ed25519.PrivateKey
-	public  string
-	nestID  string
-	gateway *gateway.Hub
+	app       *fiber.App
+	store     *store.Store
+	clock     *authTestClock
+	private   ed25519.PrivateKey
+	public    string
+	nestID    string
+	gateway   *gateway.Hub
+	retention *retentionSpy
 }
 
 func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
@@ -159,6 +161,8 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		cancel()
 	})
 
+	retentionService := &retentionSpy{Worker: retention.NewWorker(st, gatewayHub, slog.New(slog.NewTextHandler(io.Discard, nil)))}
+
 	app := New(Options{
 		NestID:       nestID,
 		Name:         "Test Nest",
@@ -175,18 +179,20 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Roles:        roles,
 		Permissions:  permResolver,
 		Attachments:  attachmentService,
+		Retention:    retentionService,
 		Gateway:      gatewayHub,
 		ReadyTimeout: time.Second,
 	})
 
 	return &authTestEnv{
-		app:     app,
-		store:   st,
-		clock:   clock,
-		private: userPrivate,
-		public:  base64.RawURLEncoding.EncodeToString(userPrivate.Public().(ed25519.PublicKey)),
-		nestID:  nestID,
-		gateway: gatewayHub,
+		app:       app,
+		store:     st,
+		clock:     clock,
+		private:   userPrivate,
+		public:    base64.RawURLEncoding.EncodeToString(userPrivate.Public().(ed25519.PublicKey)),
+		nestID:    nestID,
+		gateway:   gatewayHub,
+		retention: retentionService,
 	}
 }
 

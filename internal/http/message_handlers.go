@@ -214,6 +214,9 @@ func (s *server) createMessage(c fiber.Ctx) error {
 	}
 	response := messageJSON(message)
 	if !replayed {
+		if s.retention != nil {
+			s.retention.Notify()
+		}
 		s.publishChannelEvent(channelID, "message.create", response)
 	}
 	status := fiber.StatusCreated

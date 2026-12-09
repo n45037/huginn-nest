@@ -39,6 +39,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/logging"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
+	"github.com/huginn/huginn-nest/internal/retention"
 	"github.com/huginn/huginn-nest/internal/store"
 	"github.com/huginn/huginn-nest/internal/version"
 	"github.com/huginn/huginn-nest/migrations"
@@ -216,6 +217,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Error("gateway initialization failed", "error", err)
 		return 1
 	}
+	retentionWorker := retention.NewWorker(st, gatewayHub, logger)
 
 	app := nesthttp.New(nesthttp.Options{
 		NestID:      nest.ID,
@@ -233,6 +235,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Roles:       roles,
 		Permissions: permResolver,
 		Attachments: attachmentService,
+		Retention:   retentionWorker,
 		Gateway:     gatewayHub,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
@@ -273,6 +276,11 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		defer close(cleanupDone)
 		cleanupWorker.Run(ctx)
 	}()
+	retentionDone := make(chan struct{})
+	go func() {
+		defer close(retentionDone)
+		retentionWorker.Run(ctx)
+	}()
 
 	err = app.Listener(ln, fiber.ListenConfig{
 		GracefulContext:       ctx,
@@ -285,6 +293,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	}
 	cancel()
 	<-cleanupDone
+	<-retentionDone
 
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with error", "error", err)

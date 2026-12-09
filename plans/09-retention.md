@@ -72,7 +72,7 @@ Nest retention operations in `spec/openapi/nest.v1.yaml`.
   - Tests: validation, partial merge, disabled mode, drain/hysteresis, events,
     boundaries, reconcile-on-enable, reclaim invocation, wake signal, restart.
 
-- [ ] **Task 3 — HTTP API and runtime wiring.**
+- [x] **Task 3 — HTTP API and runtime wiring.**
   - `GET /api/v1/nest/retention` and `PATCH /api/v1/nest/retention`, owner-only
     (`403 forbidden` for non-owners), with the pinned `RetentionStatus` shape.
   - Validate partial updates atomically (`minProperties: 1`, ranges,

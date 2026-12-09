@@ -34,6 +34,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
 	"github.com/huginn/huginn-nest/internal/permissions"
+	"github.com/huginn/huginn-nest/internal/retention"
 	"github.com/huginn/huginn-nest/internal/version"
 )
 
@@ -59,6 +60,14 @@ type UserCounter interface {
 	CountUsers(ctx context.Context) (int64, error)
 }
 
+// RetentionService exposes retention settings and a non-blocking insert signal
+// to the HTTP layer.
+type RetentionService interface {
+	Status(ctx context.Context) (retention.Status, error)
+	Update(ctx context.Context, update retention.Update) (retention.Status, error)
+	Notify()
+}
+
 // Options configures the HTTP server.
 type Options struct {
 	NestID      string
@@ -76,6 +85,7 @@ type Options struct {
 	Roles       *domain.Roles
 	Permissions *permissions.Resolver
 	Attachments *attachments.Service
+	Retention   RetentionService
 	Gateway     *gateway.Hub
 
 	ReadTimeout  time.Duration
@@ -100,6 +110,7 @@ type server struct {
 	roles        *domain.Roles
 	permissions  *permissions.Resolver
 	attachments  *attachments.Service
+	retention    RetentionService
 	gateway      *gateway.Hub
 	messageLimit *fixedWindowLimiter
 	uploadLimit  *fixedWindowLimiter
@@ -141,6 +152,7 @@ func New(opts Options) *fiber.App {
 		roles:        opts.Roles,
 		permissions:  opts.Permissions,
 		attachments:  opts.Attachments,
+		retention:    opts.Retention,
 		gateway:      opts.Gateway,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
 		uploadLimit:  newFixedWindowLimiter(uploadRateLimit, uploadRatePeriod),
@@ -220,6 +232,11 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/nest/roles/:role_id", s.requireAuth, s.getRole)
 		app.Patch("/api/v1/nest/roles/:role_id", s.requireAuth, requireJSON, s.updateRole)
 		app.Delete("/api/v1/nest/roles/:role_id", s.requireAuth, s.deleteRole)
+	}
+
+	if s.auth != nil && s.retention != nil {
+		app.Get("/api/v1/nest/retention", s.requireAuth, noStore, s.getRetention)
+		app.Patch("/api/v1/nest/retention", s.requireAuth, noStore, requireJSON, s.updateRetention)
 	}
 
 	if s.auth != nil && s.attachments != nil {
