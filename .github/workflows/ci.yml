@@ -31,3 +31,26 @@ jobs:
           distribution: goreleaser
           version: "~> v2"
           args: check
+
+  contract:
+    name: protocol contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the pinned protocol release
+        uses: actions/checkout@v4
+        with:
+          repository: n45037/huginn-protocol
+          ref: spec-v1.0.0-rc.2
+          path: protocol
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install protocol tooling
+        run: cd protocol && npm ci
+
+      - name: Verify the vendored snapshot
+        run: cd protocol && node scripts/contract-check.mjs --spec ../spec
