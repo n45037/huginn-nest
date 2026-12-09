@@ -243,7 +243,7 @@ Video (N11):
 | N06 Invites and members | complete | `plans/06-invites-members.md` |
 | N07 Roles, permissions, moderation | complete (kick/ban/timeout blocked) | `plans/07-roles-permissions.md` |
 | N08 Attachments and reactions | complete | `plans/08-attachments-reactions.md` |
-| N09 Message retention and disk management | not started | `plans/09-retention.md` (not materialized) |
+| N09 Message retention and disk management | in progress | `plans/09-retention.md` |
 | N10 Voice signaling and SFU | not started | `plans/10-voice.md` (not materialized) |
 | N11 Video and screen share | not started | `plans/11-video.md` (not materialized) |
 | N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |

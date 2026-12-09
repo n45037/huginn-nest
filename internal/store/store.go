@@ -122,6 +122,10 @@ func dataSourceName(path string, busyTimeout time.Duration) string {
 	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds()))
 	q.Add("_pragma", "foreign_keys(ON)")
 	q.Add("_pragma", "auto_vacuum(INCREMENTAL)")
+	// Begin write transactions with the write lock held. Deferred transactions
+	// that read before writing can fail to upgrade when another writer commits
+	// between the read and the write; retention pruning is exactly that shape.
+	q.Add("_txlock", "immediate")
 	u.RawQuery = q.Encode()
 	return u.String()
 }
