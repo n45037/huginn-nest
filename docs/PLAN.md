@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N09 message retention and disk management complete
+Status: N10 voice signaling and SFU in progress
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -244,7 +244,7 @@ Video (N11):
 | N07 Roles, permissions, moderation | complete (kick/ban/timeout blocked) | `plans/07-roles-permissions.md` |
 | N08 Attachments and reactions | complete | `plans/08-attachments-reactions.md` |
 | N09 Message retention and disk management | complete | `plans/09-retention.md` |
-| N10 Voice signaling and SFU | not started | `plans/10-voice.md` (not materialized) |
+| N10 Voice signaling and SFU | in progress | `plans/10-voice.md` |
 | N11 Video and screen share | not started | `plans/11-video.md` (not materialized) |
 | N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |
 | N13 Hardening and release | not started | `plans/13-hardening-release.md` (not materialized) |
