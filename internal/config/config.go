@@ -99,6 +99,13 @@ type MediaConfig struct {
 	ReconcileInterval   Duration `toml:"reconcile_interval"`
 }
 
+// LuaConfig controls the sandboxed scripting runtime.
+type LuaConfig struct {
+	Enabled   bool `toml:"enabled"`
+	TimeoutMS int  `toml:"timeout_ms"`
+	MemoryMB  int  `toml:"memory_mb"`
+}
+
 // Config is the complete nest configuration.
 type Config struct {
 	Env             string        `toml:"env"`
@@ -119,6 +126,7 @@ type Config struct {
 	Auth            AuthConfig    `toml:"auth"`
 	Gateway         GatewayConfig `toml:"gateway"`
 	Media           MediaConfig   `toml:"media"`
+	Lua             LuaConfig     `toml:"lua"`
 }
 
 // Defaults returns the baseline configuration used before TOML and environment
@@ -167,6 +175,11 @@ func Defaults() Config {
 			OpusDTX:             true,
 			OpusFEC:             true,
 			ReconcileInterval:   Duration(30 * time.Second),
+		},
+		Lua: LuaConfig{
+			Enabled:   false,
+			TimeoutMS: 500,
+			MemoryMB:  32,
 		},
 	}
 }
@@ -311,6 +324,10 @@ func applyEnv(cfg *Config) error {
 	setBool("HUGINN_MEDIA_OPUS_FEC", &cfg.Media.OpusFEC)
 	setDuration("HUGINN_MEDIA_RECONCILE_INTERVAL", &cfg.Media.ReconcileInterval)
 
+	setBool("HUGINN_LUA_ENABLED", &cfg.Lua.Enabled)
+	setInt("HUGINN_LUA_TIMEOUT_MS", &cfg.Lua.TimeoutMS)
+	setInt("HUGINN_LUA_MEMORY_MB", &cfg.Lua.MemoryMB)
+
 	return errors.Join(errs...)
 }
 
@@ -410,7 +427,21 @@ func (c Config) Validate() error {
 	if err := validateMedia(c.Media); err != nil {
 		errs = append(errs, err)
 	}
+	if err := validateLua(c.Lua); err != nil {
+		errs = append(errs, err)
+	}
 
+	return errors.Join(errs...)
+}
+
+func validateLua(lua LuaConfig) error {
+	var errs []error
+	if lua.TimeoutMS < 50 || lua.TimeoutMS > 5000 {
+		errs = append(errs, errors.New("lua.timeout_ms must be between 50 and 5000"))
+	}
+	if lua.MemoryMB < 8 || lua.MemoryMB > 256 {
+		errs = append(errs, errors.New("lua.memory_mb must be between 8 and 256"))
+	}
 	return errors.Join(errs...)
 }
 

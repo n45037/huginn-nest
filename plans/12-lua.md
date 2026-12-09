@@ -25,7 +25,7 @@ Recorded gaps are repeated in `docs/PROGRESS.md`.
 
 ## Tasks (5 max)
 
-- [ ] Task 1 — schema, store, config, and runtime types
+- [x] Task 1 — schema, store, config, and runtime types
   - Migration `0009_lua`: scripts, per-script storage, bounded logs, and a
     settings revision counter for live reload.
   - `internal/store/lua.go`: script CRUD, storage get/set, log append/list,

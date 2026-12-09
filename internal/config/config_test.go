@@ -76,6 +76,12 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Gateway.HeartbeatInterval.Std() != 30*time.Second {
 		t.Errorf("gateway.heartbeat_interval = %s", cfg.Gateway.HeartbeatInterval.Std())
 	}
+	if cfg.Lua.Enabled {
+		t.Error("lua.enabled = true, want false by default")
+	}
+	if cfg.Lua.TimeoutMS != 500 || cfg.Lua.MemoryMB != 32 {
+		t.Errorf("lua defaults = timeout %d memory %d", cfg.Lua.TimeoutMS, cfg.Lua.MemoryMB)
+	}
 	if !cfg.Media.Enabled || !cfg.Media.VideoEnabled {
 		t.Errorf("media defaults = enabled %v video %v, want both true", cfg.Media.Enabled, cfg.Media.VideoEnabled)
 	}
@@ -249,6 +255,25 @@ func TestLoadMediaEnvOverrides(t *testing.T) {
 	}
 	if cfg.Media.ReconcileInterval.Std() != 45*time.Second {
 		t.Errorf("media.reconcile_interval = %s", cfg.Media.ReconcileInterval.Std())
+	}
+}
+
+func TestLoadLuaEnvOverrides(t *testing.T) {
+	t.Setenv("HUGINN_LUA_ENABLED", "true")
+	t.Setenv("HUGINN_LUA_TIMEOUT_MS", "750")
+	t.Setenv("HUGINN_LUA_MEMORY_MB", "48")
+
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Lua.Enabled || cfg.Lua.TimeoutMS != 750 || cfg.Lua.MemoryMB != 48 {
+		t.Fatalf("lua config = %+v", cfg.Lua)
+	}
+
+	t.Setenv("HUGINN_LUA_TIMEOUT_MS", "10")
+	if _, err := Load(""); err == nil {
+		t.Fatal("invalid lua timeout accepted")
 	}
 }
 

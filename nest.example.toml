@@ -65,3 +65,11 @@ opus_max_bitrate_bps = 64000
 opus_dtx = true
 opus_fec = true
 reconcile_interval = "30s"
+
+[lua]
+# Sandboxed scripting is opt-in. Scripts are installed with `nest lua add`.
+enabled = false
+# Wall-clock budget for one hook invocation, enforced by a child process.
+timeout_ms = 500
+# Approximate heap budget for the sandbox process.
+memory_mb = 32
