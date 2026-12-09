@@ -216,7 +216,12 @@ func (w *Worker) DrainOnce(ctx context.Context) (int, error) {
 		if count <= int64(settings.MaxMessages) {
 			break
 		}
-		result, err := w.store.PruneOldestMessages(ctx, settings.BatchSize, w.now().UTC().Truncate(time.Millisecond))
+		limit := settings.BatchSize
+		excess := count - int64(settings.MaxMessages)
+		if int64(limit) > excess {
+			limit = int(excess)
+		}
+		result, err := w.store.PruneOldestMessages(ctx, limit, w.now().UTC().Truncate(time.Millisecond))
 		if err != nil {
 			drainErr = err
 			break

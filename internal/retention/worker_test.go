@@ -73,6 +73,7 @@ type fakeStore struct {
 	pruneNoop    bool
 	pruneErr     error
 	pruneCalls   int
+	pruneLimits  []int
 
 	reconcileCalls int
 	reclaimCalls   int
@@ -133,10 +134,11 @@ func (f *fakeStore) OldestMessageAt(context.Context) (time.Time, bool, error) {
 	return f.oldest, true, nil
 }
 
-func (f *fakeStore) PruneOldestMessages(context.Context, int, time.Time) (store.MessagePruneResult, error) {
+func (f *fakeStore) PruneOldestMessages(_ context.Context, limit int, _ time.Time) (store.MessagePruneResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pruneCalls++
+	f.pruneLimits = append(f.pruneLimits, limit)
 	if f.pruneErr != nil {
 		return store.MessagePruneResult{}, f.pruneErr
 	}
@@ -146,6 +148,9 @@ func (f *fakeStore) PruneOldestMessages(context.Context, int, time.Time) (store.
 	deleted := f.pruneDeleted
 	if deleted < 1 {
 		deleted = 1
+	}
+	if deleted > limit {
+		deleted = limit
 	}
 	if int64(deleted) > f.count {
 		deleted = int(f.count)
@@ -179,6 +184,12 @@ func (f *fakeStore) setCount(count int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.count = count
+}
+
+func (f *fakeStore) limits() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int(nil), f.pruneLimits...)
 }
 
 func TestUpdateApplyValidation(t *testing.T) {
@@ -295,7 +306,7 @@ func TestDrainOnceHysteresisAndEvents(t *testing.T) {
 	st := newFakeStore()
 	settings := store.DefaultRetentionSettings()
 	settings.Enabled = true
-	settings.MaxMessages = 3
+	settings.MaxMessages = 4
 	settings.BatchSize = 2
 	st.settings = settings
 	st.setCount(10)
@@ -310,22 +321,22 @@ func TestDrainOnceHysteresisAndEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DrainOnce: %v", err)
 	}
-	if deleted != 8 {
-		t.Fatalf("deleted = %d, want 8", deleted)
+	if deleted != 6 {
+		t.Fatalf("deleted = %d, want 6", deleted)
 	}
-	if count, _ := st.MessageCount(context.Background()); count != 2 {
-		t.Fatalf("remaining count = %d, want 2", count)
+	if count, _ := st.MessageCount(context.Background()); count != 4 {
+		t.Fatalf("remaining count = %d, want 4", count)
 	}
 	prune, _, reclaim, _ := st.counters()
-	if prune != 4 {
-		t.Fatalf("prune calls = %d, want 4", prune)
+	if prune != 3 {
+		t.Fatalf("prune calls = %d, want 3", prune)
 	}
 	if reclaim != 1 {
 		t.Fatalf("reclaim calls = %d, want 1", reclaim)
 	}
 	events := publisher.snapshot()
-	if len(events) != 4 {
-		t.Fatalf("events = %d, want 4", len(events))
+	if len(events) != 3 {
+		t.Fatalf("events = %d, want 3", len(events))
 	}
 	for _, event := range events {
 		if event.Event != "messages.pruned" || event.ChannelID != "chn_a" {
@@ -356,6 +367,36 @@ func TestDrainOnceStopsAtLimit(t *testing.T) {
 		t.Fatalf("DrainOnce = %d, %v", deleted, err)
 	}
 	if prune, _, reclaim, _ := st.counters(); prune != 0 || reclaim != 0 {
+		t.Fatalf("prune = %d, reclaim = %d", prune, reclaim)
+	}
+}
+
+func TestDrainOnceDoesNotOvershootLimit(t *testing.T) {
+	st := newFakeStore()
+	settings := store.DefaultRetentionSettings()
+	settings.Enabled = true
+	settings.MaxMessages = 100
+	settings.BatchSize = 100
+	st.settings = settings
+	st.setCount(101)
+	st.pruneDeleted = 100
+	worker := NewWorker(st, nil, testLogger())
+
+	deleted, err := worker.DrainOnce(context.Background())
+	if err != nil {
+		t.Fatalf("DrainOnce: %v", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("deleted = %d, want 1", deleted)
+	}
+	if count, _ := st.MessageCount(context.Background()); count != 100 {
+		t.Fatalf("remaining count = %d, want 100", count)
+	}
+	if limits := st.limits(); len(limits) != 1 || limits[0] != 1 {
+		t.Fatalf("prune limits = %v, want [1]", limits)
+	}
+	prune, _, reclaim, _ := st.counters()
+	if prune != 1 || reclaim != 1 {
 		t.Fatalf("prune = %d, reclaim = %d", prune, reclaim)
 	}
 }
