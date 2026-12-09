@@ -82,6 +82,12 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Lua.TimeoutMS != 500 || cfg.Lua.MemoryMB != 32 {
 		t.Errorf("lua defaults = timeout %d memory %d", cfg.Lua.TimeoutMS, cfg.Lua.MemoryMB)
 	}
+	if cfg.Admin.Enabled {
+		t.Error("admin.enabled = true, want false by default")
+	}
+	if cfg.Admin.Host != "127.0.0.1" || cfg.Admin.Port != 9090 || cfg.Admin.Pprof {
+		t.Errorf("admin defaults = %+v", cfg.Admin)
+	}
 	if !cfg.Media.Enabled || !cfg.Media.VideoEnabled {
 		t.Errorf("media defaults = enabled %v video %v, want both true", cfg.Media.Enabled, cfg.Media.VideoEnabled)
 	}
@@ -274,6 +280,33 @@ func TestLoadLuaEnvOverrides(t *testing.T) {
 	t.Setenv("HUGINN_LUA_TIMEOUT_MS", "10")
 	if _, err := Load(""); err == nil {
 		t.Fatal("invalid lua timeout accepted")
+	}
+}
+
+func TestAdminConfigValidation(t *testing.T) {
+	t.Setenv("HUGINN_ADMIN_ENABLED", "true")
+	t.Setenv("HUGINN_ADMIN_HOST", "127.0.0.1")
+	t.Setenv("HUGINN_ADMIN_PORT", "9091")
+	t.Setenv("HUGINN_ADMIN_PPROF", "true")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Admin.Enabled || cfg.AdminAddress() != "127.0.0.1:9091" || !cfg.Admin.Pprof {
+		t.Fatalf("admin config = %+v", cfg.Admin)
+	}
+
+	t.Setenv("HUGINN_ADMIN_HOST", "0.0.0.0")
+	if _, err := Load(""); err == nil {
+		t.Fatal("public admin bind without a token was accepted")
+	}
+	t.Setenv("HUGINN_ADMIN_TOKEN", "short")
+	if _, err := Load(""); err == nil {
+		t.Fatal("short admin token was accepted")
+	}
+	t.Setenv("HUGINN_ADMIN_TOKEN", "a-long-enough-admin-token")
+	if _, err := Load(""); err != nil {
+		t.Fatalf("Load with token: %v", err)
 	}
 }
 

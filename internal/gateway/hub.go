@@ -289,6 +289,25 @@ func (h *Hub) PublishToUser(userID, event string, data any) error {
 	return nil
 }
 
+// Stats is a point-in-time gateway snapshot for metrics.
+type Stats struct {
+	Sessions int
+	Online   int
+}
+
+// Stats returns session and online-user counts.
+func (h *Hub) Stats() Stats {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	online := 0
+	for _, stream := range h.users {
+		if stream.online {
+			online++
+		}
+	}
+	return Stats{Sessions: len(h.sessions), Online: online}
+}
+
 // CurrentSeq returns the latest sequence for a user stream.
 func (h *Hub) CurrentSeq(userID string) uint64 {
 	h.mu.Lock()

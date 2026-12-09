@@ -73,3 +73,13 @@ enabled = false
 timeout_ms = 500
 # Approximate heap budget for the sandbox process.
 memory_mb = 32
+
+[admin]
+# Private metrics/pprof listener, separate from the public API listener.
+# Keep it loopback-only or set a bearer token before binding it elsewhere.
+enabled = false
+host = "127.0.0.1"
+port = 9090
+token = ""
+# pprof is off by default even when the admin listener is enabled.
+pprof = false

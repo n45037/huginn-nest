@@ -99,6 +99,15 @@ type MediaConfig struct {
 	ReconcileInterval   Duration `toml:"reconcile_interval"`
 }
 
+// AdminConfig controls the private metrics and pprof listener.
+type AdminConfig struct {
+	Enabled bool   `toml:"enabled"`
+	Host    string `toml:"host"`
+	Port    int    `toml:"port"`
+	Token   string `toml:"token"`
+	Pprof   bool   `toml:"pprof"`
+}
+
 // LuaConfig controls the sandboxed scripting runtime.
 type LuaConfig struct {
 	Enabled   bool `toml:"enabled"`
@@ -127,6 +136,7 @@ type Config struct {
 	Gateway         GatewayConfig `toml:"gateway"`
 	Media           MediaConfig   `toml:"media"`
 	Lua             LuaConfig     `toml:"lua"`
+	Admin           AdminConfig   `toml:"admin"`
 }
 
 // Defaults returns the baseline configuration used before TOML and environment
@@ -180,6 +190,11 @@ func Defaults() Config {
 			Enabled:   false,
 			TimeoutMS: 500,
 			MemoryMB:  32,
+		},
+		Admin: AdminConfig{
+			Enabled: false,
+			Host:    "127.0.0.1",
+			Port:    9090,
 		},
 	}
 }
@@ -328,6 +343,12 @@ func applyEnv(cfg *Config) error {
 	setInt("HUGINN_LUA_TIMEOUT_MS", &cfg.Lua.TimeoutMS)
 	setInt("HUGINN_LUA_MEMORY_MB", &cfg.Lua.MemoryMB)
 
+	setBool("HUGINN_ADMIN_ENABLED", &cfg.Admin.Enabled)
+	setString("HUGINN_ADMIN_HOST", &cfg.Admin.Host)
+	setInt("HUGINN_ADMIN_PORT", &cfg.Admin.Port)
+	setString("HUGINN_ADMIN_TOKEN", &cfg.Admin.Token)
+	setBool("HUGINN_ADMIN_PPROF", &cfg.Admin.Pprof)
+
 	return errors.Join(errs...)
 }
 
@@ -430,8 +451,40 @@ func (c Config) Validate() error {
 	if err := validateLua(c.Lua); err != nil {
 		errs = append(errs, err)
 	}
+	if err := validateAdmin(c.Admin); err != nil {
+		errs = append(errs, err)
+	}
 
 	return errors.Join(errs...)
+}
+
+func validateAdmin(admin AdminConfig) error {
+	if !admin.Enabled {
+		return nil
+	}
+	var errs []error
+	host := strings.TrimSpace(admin.Host)
+	if host == "" {
+		errs = append(errs, errors.New("admin.host must not be empty"))
+	}
+	if admin.Port < 1 || admin.Port > 65535 {
+		errs = append(errs, errors.New("admin.port must be between 1 and 65535"))
+	}
+	if len(admin.Token) > 0 && len(admin.Token) < 16 {
+		errs = append(errs, errors.New("admin.token must be at least 16 characters"))
+	}
+	if host != "" && !isLoopbackHost(host) && admin.Token == "" {
+		errs = append(errs, errors.New("admin.token is required when admin.host is not loopback"))
+	}
+	return errors.Join(errs...)
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func validateLua(lua LuaConfig) error {
@@ -502,6 +555,11 @@ func validateMedia(media MediaConfig) error {
 // Address returns the host:port the server binds to.
 func (c Config) Address() string {
 	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+}
+
+// AdminAddress returns the host:port the admin listener binds to.
+func (c Config) AdminAddress() string {
+	return fmt.Sprintf("%s:%d", c.Admin.Host, c.Admin.Port)
 }
 
 func validatePublicURL(raw string) error {

@@ -72,6 +72,24 @@ type sfu struct {
 	done       chan struct{}
 	closeOnce  sync.Once
 	wg         sync.WaitGroup
+
+	audioPackets atomic.Uint64
+	videoPackets atomic.Uint64
+}
+
+type sfuStats struct {
+	AudioPackets uint64
+	VideoPackets uint64
+}
+
+func (sf *sfu) stats() sfuStats {
+	if sf == nil {
+		return sfuStats{}
+	}
+	return sfuStats{
+		AudioPackets: sf.audioPackets.Load(),
+		VideoPackets: sf.videoPackets.Load(),
+	}
 }
 
 type sfuChannel struct {
@@ -954,7 +972,9 @@ func (sf *sfu) forwardRTP(publisher *sfuParticipant, packet *rtp.Packet) {
 			continue
 		}
 		// WriteRTP rewrites SSRC and payload type per binding.
-		_ = entry.track.WriteRTP(packet)
+		if err := entry.track.WriteRTP(packet); err == nil {
+			sf.audioPackets.Add(1)
+		}
 	}
 }
 
@@ -983,7 +1003,9 @@ func (sf *sfu) forwardVideo(publisher *sfuParticipant, source *videoSource, laye
 		if entry == nil || entry.video == nil {
 			continue
 		}
-		entry.writeVideoPacket(layer.rid, packet)
+		if entry.writeVideoPacket(layer.rid, packet) {
+			sf.videoPackets.Add(1)
+		}
 	}
 }
 
@@ -992,16 +1014,16 @@ func (sf *sfu) forwardVideo(publisher *sfuParticipant, source *videoSource, laye
 // so a layer switch cannot interleave an old-layer packet after a new one.
 // Incoming header extensions are not forwarded; the outgoing sender
 // interceptors add what the subscriber negotiated.
-func (entry *subscriberTrack) writeVideoPacket(layerRID string, packet *rtp.Packet) {
+func (entry *subscriberTrack) writeVideoPacket(layerRID string, packet *rtp.Packet) bool {
 	forward := entry.video
 	forward.mu.Lock()
 	defer forward.mu.Unlock()
 	out := rewriteVideoHeader(forward, layerRID, packet)
 	if out == nil {
-		return
+		return false
 	}
 	// WriteRTP rewrites SSRC and payload type per binding.
-	_ = entry.track.WriteRTP(out)
+	return entry.track.WriteRTP(out) == nil
 }
 
 // rewriteVideoHeader maps one source packet onto the subscriber's outgoing

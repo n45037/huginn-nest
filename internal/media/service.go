@@ -279,6 +279,32 @@ func (s *Service) VideoEnabled() bool {
 	return s != nil && s.cfg.Enabled && s.cfg.VideoEnabled
 }
 
+// Stats is a point-in-time voice snapshot for metrics.
+type Stats struct {
+	Participants int
+	Channels     int
+	AudioPackets uint64
+	VideoPackets uint64
+}
+
+// Stats returns voice participant, channel, and forwarded-packet counters.
+func (s *Service) Stats() Stats {
+	if s == nil {
+		return Stats{}
+	}
+	s.mu.RLock()
+	participants := len(s.sessions)
+	channels := len(s.channels)
+	s.mu.RUnlock()
+	sfuSnapshot := s.sfu.stats()
+	return Stats{
+		Participants: participants,
+		Channels:     channels,
+		AudioPackets: sfuSnapshot.AudioPackets,
+		VideoPackets: sfuSnapshot.VideoPackets,
+	}
+}
+
 // Policy returns the advertised media policy.
 func (s *Service) Policy() MediaPolicy {
 	if s == nil {

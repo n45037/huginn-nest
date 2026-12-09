@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/huginn/huginn-nest/internal/store"
@@ -77,6 +78,34 @@ type Runtime struct {
 	queue     chan notification
 	dropped   uint64
 	dropLogAt time.Time
+
+	runs     atomic.Uint64
+	failures atomic.Uint64
+}
+
+// Stats is a point-in-time scripting snapshot for metrics.
+type Stats struct {
+	Scripts  int
+	Dropped  uint64
+	Runs     uint64
+	Failures uint64
+}
+
+// Stats returns loaded-script, queue, and invocation counters.
+func (r *Runtime) Stats() Stats {
+	if r == nil {
+		return Stats{}
+	}
+	r.mu.Lock()
+	scripts := len(r.scripts)
+	dropped := r.dropped
+	r.mu.Unlock()
+	return Stats{
+		Scripts:  scripts,
+		Dropped:  dropped,
+		Runs:     r.runs.Load(),
+		Failures: r.failures.Load(),
+	}
 }
 
 // New builds a scripting runtime. It does not load scripts until Run.
@@ -314,6 +343,7 @@ func eventChannelID(event notification) string {
 }
 
 func (r *Runtime) run(ctx context.Context, script Script, hook string, event any) {
+	r.runs.Add(1)
 	storage, err := r.store.LuaStorage(ctx, script.ID)
 	if err != nil {
 		r.logger.Warn("lua storage read failed", "script", script.Name, "error", err)
@@ -342,6 +372,7 @@ func (r *Runtime) run(ctx context.Context, script Script, hook string, event any
 		}
 	}
 	if runErr != nil {
+		r.failures.Add(1)
 		r.logger.Warn("lua script failed",
 			"script", script.Name,
 			"hook", hook,

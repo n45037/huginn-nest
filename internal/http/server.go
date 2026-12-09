@@ -34,6 +34,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
 	"github.com/huginn/huginn-nest/internal/lua"
+	"github.com/huginn/huginn-nest/internal/metrics"
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/retention"
 	"github.com/huginn/huginn-nest/internal/version"
@@ -102,6 +103,8 @@ type Options struct {
 	Media VoiceService
 	// Lua is the sandboxed scripting runtime. Nil keeps the feature flag off.
 	Lua LuaNotifier
+	// Metrics observes public requests when the admin listener is enabled.
+	Metrics *metrics.Metrics
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -129,6 +132,7 @@ type server struct {
 	gateway      *gateway.Hub
 	voice        VoiceService
 	lua          LuaNotifier
+	metrics      *metrics.Metrics
 	messageLimit *fixedWindowLimiter
 	uploadLimit  *fixedWindowLimiter
 	readyTimeout time.Duration
@@ -173,6 +177,7 @@ func New(opts Options) *fiber.App {
 		gateway:      opts.Gateway,
 		voice:        opts.Media,
 		lua:          opts.Lua,
+		metrics:      opts.Metrics,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
 		uploadLimit:  newFixedWindowLimiter(uploadRateLimit, uploadRatePeriod),
 		readyTimeout: readyTimeout,
@@ -201,6 +206,10 @@ func New(opts Options) *fiber.App {
 			)
 		},
 	}))
+
+	if s.metrics != nil {
+		app.Use(s.observeMetrics())
+	}
 
 	app.Get("/healthz", s.healthz)
 	app.Get("/readyz", s.readyz)

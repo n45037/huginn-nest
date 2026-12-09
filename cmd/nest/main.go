@@ -30,6 +30,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/huginn/huginn-nest/internal/admin"
 	"github.com/huginn/huginn-nest/internal/attachments"
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/config"
@@ -39,6 +40,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/logging"
 	"github.com/huginn/huginn-nest/internal/lua"
 	"github.com/huginn/huginn-nest/internal/media"
+	"github.com/huginn/huginn-nest/internal/metrics"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/retention"
@@ -294,6 +296,13 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	voicePublisher := voiceEventPublisher{hub: gatewayHub, runtime: luaRuntime}
 	mediaService.SetPublisher(voicePublisher)
 
+	metricsRegistry := metrics.New(metrics.Sources{
+		Store:   st,
+		Gateway: gatewayHub,
+		Lua:     luaRuntime,
+		Media:   mediaService,
+	}, version.Version, version.SpecVersion)
+
 	app := nesthttp.New(nesthttp.Options{
 		NestID:      nest.ID,
 		Name:        nest.Name,
@@ -314,6 +323,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Gateway:     gatewayHub,
 		Media:       mediaService,
 		Lua:         luaRuntime,
+		Metrics:     metricsRegistry,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),
@@ -324,6 +334,34 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	if err != nil {
 		logger.Error("listen failed", "addr", cfg.Address(), "error", err)
 		return 1
+	}
+
+	var adminDone chan struct{}
+	if cfg.Admin.Enabled {
+		adminListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.AdminAddress())
+		if err != nil {
+			logger.Error("admin listen failed", "addr", cfg.AdminAddress(), "error", err)
+			return 1
+		}
+		adminApp := admin.New(admin.Options{
+			Token:   cfg.Admin.Token,
+			Pprof:   cfg.Admin.Pprof,
+			Metrics: metricsRegistry,
+			Logger:  logger,
+		})
+		adminDone = make(chan struct{})
+		go func() {
+			defer close(adminDone)
+			err := adminApp.Listener(adminListener, fiber.ListenConfig{
+				GracefulContext:       ctx,
+				ShutdownTimeout:       cfg.ShutdownTimeout.Std(),
+				DisableStartupMessage: true,
+			})
+			if err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("admin listener stopped with error", "error", err)
+			}
+		}()
+		logger.Info("admin listener starting", "addr", adminListener.Addr().String(), "pprof", cfg.Admin.Pprof)
 	}
 
 	go func() {
@@ -388,6 +426,9 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	<-retentionDone
 	<-mediaDone
 	<-luaDone
+	if adminDone != nil {
+		<-adminDone
+	}
 
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with error", "error", err)

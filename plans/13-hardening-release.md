@@ -10,7 +10,7 @@ Read first: `docs/PLAN.md` §10 and §14, `docs/security.md`,
 
 ## Tasks (5 max)
 
-- [ ] Task 1 — metrics and admin listener
+- [x] Task 1 — metrics and admin listener
   - `internal/metrics`: Prometheus registry, HTTP request counters/histograms,
     nest/gateway/Lua/voice gauges, Go/process collectors, build info.
   - `internal/admin`: separate Fiber listener bound to loopback by default,
