@@ -37,6 +37,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/gateway"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
+	"github.com/huginn/huginn-nest/internal/media"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/retention"
@@ -195,6 +196,42 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	roles := domain.NewRoles(st, nil, logger)
 	permResolver := permissions.NewResolver(st)
 
+	mediaConfig := media.DefaultConfig()
+	mediaConfig.Enabled = cfg.Media.Enabled
+	mediaConfig.STUNURLs = cfg.Media.STUNURLs
+	mediaConfig.TURNURLs = cfg.Media.TURNURLs
+	mediaConfig.TURNSecret = cfg.Media.TURNSecret
+	mediaConfig.TURNCredentialTTL = cfg.Media.TURNCredentialTTL.Std()
+	mediaConfig.PublicIP = cfg.Media.PublicIP
+	if cfg.Media.UDPPortMin > 0 {
+		// Config validation bounds both values to 1024..65535 before this point.
+		mediaConfig.UDPPortMin = uint16(cfg.Media.UDPPortMin) //nolint:gosec // bounded by config validation.
+		mediaConfig.UDPPortMax = uint16(cfg.Media.UDPPortMax) //nolint:gosec // bounded by config validation.
+	}
+	mediaConfig.MaxParticipants = cfg.Media.MaxParticipants
+	mediaConfig.Opus = media.OpusPolicy{
+		SampleRateHz:    48000,
+		Channels:        cfg.Media.OpusChannels,
+		FrameDurationMS: cfg.Media.OpusFrameDurationMS,
+		MaxBitrateBPS:   cfg.Media.OpusMaxBitrateBPS,
+		DTX:             cfg.Media.OpusDTX,
+		FEC:             cfg.Media.OpusFEC,
+	}
+	mediaConfig.ReconcileInterval = cfg.Media.ReconcileInterval.Std()
+	mediaConfig.Channels = st
+	mediaConfig.Authorizer = permResolver
+	mediaConfig.Logger = logger
+	mediaService, err := media.New(mediaConfig)
+	if err != nil {
+		logger.Error("media initialization failed", "error", err)
+		return 1
+	}
+
+	var voiceBridge gateway.Voice
+	if mediaService.Enabled() {
+		voiceBridge = mediaService
+	}
+
 	gatewayHub, err := gateway.New(gateway.Config{
 		Version:           version.GatewayVersion,
 		HeartbeatInterval: cfg.Gateway.HeartbeatInterval.Std(),
@@ -204,6 +241,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		MaxPayloadBytes:   cfg.Gateway.MaxPayloadBytes,
 		Auth:              authService,
 		ChannelAuthorizer: permResolver,
+		Voice:             voiceBridge,
 		MemberLoader: func(ctx context.Context, userID string) (any, error) {
 			member, err := members.Get(ctx, userID)
 			if err != nil {
@@ -217,6 +255,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Error("gateway initialization failed", "error", err)
 		return 1
 	}
+	mediaService.SetPublisher(gatewayHub)
 	retentionWorker := retention.NewWorker(st, gatewayHub, logger)
 
 	app := nesthttp.New(nesthttp.Options{
@@ -237,6 +276,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Attachments: attachmentService,
 		Retention:   retentionWorker,
 		Gateway:     gatewayHub,
+		Media:       mediaService,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),
@@ -281,6 +321,11 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		defer close(retentionDone)
 		retentionWorker.Run(ctx)
 	}()
+	mediaDone := make(chan struct{})
+	go func() {
+		defer close(mediaDone)
+		mediaService.Run(ctx)
+	}()
 
 	err = app.Listener(ln, fiber.ListenConfig{
 		GracefulContext:       ctx,
@@ -291,9 +336,11 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	if shutdownErr := gatewayHub.Shutdown(shutdownCtx); shutdownErr != nil {
 		logger.Warn("gateway shutdown failed", "error", shutdownErr)
 	}
+	mediaService.Shutdown(shutdownCtx)
 	cancel()
 	<-cleanupDone
 	<-retentionDone
+	<-mediaDone
 
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with error", "error", err)

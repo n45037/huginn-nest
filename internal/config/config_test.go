@@ -194,6 +194,51 @@ connection_rate_per_minute = 12
 	}
 }
 
+func TestLoadMediaEnvOverrides(t *testing.T) {
+	t.Setenv("HUGINN_MEDIA_ENABLED", "true")
+	t.Setenv("HUGINN_MEDIA_STUN_URLS", "stun:stun.example.test:3478, stuns:stun.example.test:5349")
+	t.Setenv("HUGINN_MEDIA_TURN_URLS", "turns:turn.example.test:5349")
+	t.Setenv("HUGINN_MEDIA_TURN_SECRET", "a-very-long-turn-secret")
+	t.Setenv("HUGINN_MEDIA_TURN_CREDENTIAL_TTL", "2h")
+	t.Setenv("HUGINN_MEDIA_PUBLIC_IP", "203.0.113.7")
+	t.Setenv("HUGINN_MEDIA_UDP_PORT_MIN", "50000")
+	t.Setenv("HUGINN_MEDIA_UDP_PORT_MAX", "50100")
+	t.Setenv("HUGINN_MEDIA_MAX_PARTICIPANTS", "25")
+	t.Setenv("HUGINN_MEDIA_OPUS_CHANNELS", "1")
+	t.Setenv("HUGINN_MEDIA_OPUS_FRAME_DURATION_MS", "40")
+	t.Setenv("HUGINN_MEDIA_OPUS_MAX_BITRATE_BPS", "32000")
+	t.Setenv("HUGINN_MEDIA_OPUS_DTX", "false")
+	t.Setenv("HUGINN_MEDIA_OPUS_FEC", "false")
+	t.Setenv("HUGINN_MEDIA_RECONCILE_INTERVAL", "45s")
+
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Media.Enabled {
+		t.Error("media.enabled = false")
+	}
+	if len(cfg.Media.STUNURLs) != 2 || cfg.Media.STUNURLs[1] != "stuns:stun.example.test:5349" {
+		t.Errorf("media.stun_urls = %v", cfg.Media.STUNURLs)
+	}
+	if len(cfg.Media.TURNURLs) != 1 || cfg.Media.TURNSecret != "a-very-long-turn-secret" {
+		t.Errorf("media TURN = %v %q", cfg.Media.TURNURLs, cfg.Media.TURNSecret)
+	}
+	if cfg.Media.TURNCredentialTTL.Std() != 2*time.Hour {
+		t.Errorf("media.turn_credential_ttl = %s", cfg.Media.TURNCredentialTTL.Std())
+	}
+	if cfg.Media.PublicIP != "203.0.113.7" || cfg.Media.UDPPortMin != 50000 || cfg.Media.UDPPortMax != 50100 {
+		t.Errorf("media address = %q %d-%d", cfg.Media.PublicIP, cfg.Media.UDPPortMin, cfg.Media.UDPPortMax)
+	}
+	if cfg.Media.MaxParticipants != 25 || cfg.Media.OpusChannels != 1 || cfg.Media.OpusFrameDurationMS != 40 ||
+		cfg.Media.OpusMaxBitrateBPS != 32000 || cfg.Media.OpusDTX || cfg.Media.OpusFEC {
+		t.Errorf("media policy = %+v", cfg.Media)
+	}
+	if cfg.Media.ReconcileInterval.Std() != 45*time.Second {
+		t.Errorf("media.reconcile_interval = %s", cfg.Media.ReconcileInterval.Std())
+	}
+}
+
 func TestLoadRejectsMissingFile(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "missing.toml")); err == nil {
 		t.Fatal("expected error for missing config file")
@@ -341,6 +386,64 @@ func TestValidate(t *testing.T) {
 			name:   "non-positive shutdown timeout",
 			mutate: func(c *Config) { c.ShutdownTimeout = 0 },
 			want:   "shutdown_timeout",
+		},
+		{
+			name:   "media turn urls without secret",
+			mutate: func(c *Config) { c.Media.TURNURLs = []string{"turn:turn.example.test:3478"} },
+			want:   "media.turn_secret",
+		},
+		{
+			name:   "media stun scheme",
+			mutate: func(c *Config) { c.Media.STUNURLs = []string{"turn:stun.example.test:3478"} },
+			want:   "media.stun_urls",
+		},
+		{
+			name: "media turn scheme",
+			mutate: func(c *Config) {
+				c.Media.TURNURLs = []string{"stun:turn.example.test:3478"}
+				c.Media.TURNSecret = "a-very-long-turn-secret"
+			},
+			want: "media.turn_urls",
+		},
+		{
+			name:   "media public ip",
+			mutate: func(c *Config) { c.Media.PublicIP = "not-an-ip" },
+			want:   "media.public_ip",
+		},
+		{
+			name:   "media half port range",
+			mutate: func(c *Config) { c.Media.UDPPortMin = 5000 },
+			want:   "media.udp_port_min",
+		},
+		{
+			name:   "media port range order",
+			mutate: func(c *Config) { c.Media.UDPPortMin = 6000; c.Media.UDPPortMax = 5000 },
+			want:   "media.udp_port_max",
+		},
+		{
+			name:   "media participants",
+			mutate: func(c *Config) { c.Media.MaxParticipants = 1 },
+			want:   "media.max_participants",
+		},
+		{
+			name:   "media opus channels",
+			mutate: func(c *Config) { c.Media.OpusChannels = 3 },
+			want:   "media.opus_channels",
+		},
+		{
+			name:   "media opus frame",
+			mutate: func(c *Config) { c.Media.OpusFrameDurationMS = 25 },
+			want:   "media.opus_frame_duration_ms",
+		},
+		{
+			name:   "media opus bitrate",
+			mutate: func(c *Config) { c.Media.OpusMaxBitrateBPS = 1000 },
+			want:   "media.opus_max_bitrate_bps",
+		},
+		{
+			name:   "media reconcile interval",
+			mutate: func(c *Config) { c.Media.ReconcileInterval = 0 },
+			want:   "media.reconcile_interval",
 		},
 	}
 

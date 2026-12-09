@@ -21,6 +21,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -78,6 +79,25 @@ type GatewayConfig struct {
 	ConnectionRatePerMinute int      `toml:"connection_rate_per_minute"`
 }
 
+// MediaConfig controls the embedded voice subsystem.
+type MediaConfig struct {
+	Enabled             bool     `toml:"enabled"`
+	STUNURLs            []string `toml:"stun_urls"`
+	TURNURLs            []string `toml:"turn_urls"`
+	TURNSecret          string   `toml:"turn_secret"`
+	TURNCredentialTTL   Duration `toml:"turn_credential_ttl"`
+	PublicIP            string   `toml:"public_ip"`
+	UDPPortMin          int      `toml:"udp_port_min"`
+	UDPPortMax          int      `toml:"udp_port_max"`
+	MaxParticipants     int      `toml:"max_participants"`
+	OpusChannels        int      `toml:"opus_channels"`
+	OpusFrameDurationMS int      `toml:"opus_frame_duration_ms"`
+	OpusMaxBitrateBPS   int      `toml:"opus_max_bitrate_bps"`
+	OpusDTX             bool     `toml:"opus_dtx"`
+	OpusFEC             bool     `toml:"opus_fec"`
+	ReconcileInterval   Duration `toml:"reconcile_interval"`
+}
+
 // Config is the complete nest configuration.
 type Config struct {
 	Env             string        `toml:"env"`
@@ -97,6 +117,7 @@ type Config struct {
 	LogFormat       string        `toml:"log_format"`
 	Auth            AuthConfig    `toml:"auth"`
 	Gateway         GatewayConfig `toml:"gateway"`
+	Media           MediaConfig   `toml:"media"`
 }
 
 // Defaults returns the baseline configuration used before TOML and environment
@@ -133,6 +154,17 @@ func Defaults() Config {
 			ResumeWindow:            Duration(5 * time.Minute),
 			MaxPayloadBytes:         1 << 20,
 			ConnectionRatePerMinute: 60,
+		},
+		Media: MediaConfig{
+			Enabled:             true,
+			TURNCredentialTTL:   Duration(time.Hour),
+			MaxParticipants:     50,
+			OpusChannels:        2,
+			OpusFrameDurationMS: 20,
+			OpusMaxBitrateBPS:   64000,
+			OpusDTX:             true,
+			OpusFEC:             true,
+			ReconcileInterval:   Duration(30 * time.Second),
 		},
 	}
 }
@@ -202,6 +234,33 @@ func applyEnv(cfg *Config) error {
 		}
 		*dst = Duration(d)
 	}
+	setBool := func(key string, dst *bool) {
+		v, ok := os.LookupEnv(key)
+		if !ok {
+			return
+		}
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s must be true or false: %w", key, err))
+			return
+		}
+		*dst = b
+	}
+	setStrings := func(key string, dst *[]string) {
+		v, ok := os.LookupEnv(key)
+		if !ok {
+			return
+		}
+		values := strings.Split(v, ",")
+		result := make([]string, 0, len(values))
+		for _, value := range values {
+			value = strings.TrimSpace(value)
+			if value != "" {
+				result = append(result, value)
+			}
+		}
+		*dst = result
+	}
 
 	setString("HUGINN_ENV", &cfg.Env)
 	setString("HUGINN_HOST", &cfg.Host)
@@ -232,6 +291,22 @@ func applyEnv(cfg *Config) error {
 	setDuration("HUGINN_GATEWAY_RESUME_WINDOW", &cfg.Gateway.ResumeWindow)
 	setInt64("HUGINN_GATEWAY_MAX_PAYLOAD_BYTES", &cfg.Gateway.MaxPayloadBytes)
 	setInt("HUGINN_GATEWAY_CONNECTION_RATE_PER_MINUTE", &cfg.Gateway.ConnectionRatePerMinute)
+
+	setBool("HUGINN_MEDIA_ENABLED", &cfg.Media.Enabled)
+	setStrings("HUGINN_MEDIA_STUN_URLS", &cfg.Media.STUNURLs)
+	setStrings("HUGINN_MEDIA_TURN_URLS", &cfg.Media.TURNURLs)
+	setString("HUGINN_MEDIA_TURN_SECRET", &cfg.Media.TURNSecret)
+	setDuration("HUGINN_MEDIA_TURN_CREDENTIAL_TTL", &cfg.Media.TURNCredentialTTL)
+	setString("HUGINN_MEDIA_PUBLIC_IP", &cfg.Media.PublicIP)
+	setInt("HUGINN_MEDIA_UDP_PORT_MIN", &cfg.Media.UDPPortMin)
+	setInt("HUGINN_MEDIA_UDP_PORT_MAX", &cfg.Media.UDPPortMax)
+	setInt("HUGINN_MEDIA_MAX_PARTICIPANTS", &cfg.Media.MaxParticipants)
+	setInt("HUGINN_MEDIA_OPUS_CHANNELS", &cfg.Media.OpusChannels)
+	setInt("HUGINN_MEDIA_OPUS_FRAME_DURATION_MS", &cfg.Media.OpusFrameDurationMS)
+	setInt("HUGINN_MEDIA_OPUS_MAX_BITRATE_BPS", &cfg.Media.OpusMaxBitrateBPS)
+	setBool("HUGINN_MEDIA_OPUS_DTX", &cfg.Media.OpusDTX)
+	setBool("HUGINN_MEDIA_OPUS_FEC", &cfg.Media.OpusFEC)
+	setDuration("HUGINN_MEDIA_RECONCILE_INTERVAL", &cfg.Media.ReconcileInterval)
 
 	return errors.Join(errs...)
 }
@@ -329,6 +404,64 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("gateway.connection_rate_per_minute must not be negative"))
 	}
 
+	if err := validateMedia(c.Media); err != nil {
+		errs = append(errs, err)
+	}
+
+	return errors.Join(errs...)
+}
+
+func validateMedia(media MediaConfig) error {
+	var errs []error
+	for _, raw := range media.STUNURLs {
+		if !strings.HasPrefix(raw, "stun:") && !strings.HasPrefix(raw, "stuns:") {
+			errs = append(errs, fmt.Errorf("media.stun_urls entry %q must use a stun scheme", raw))
+		}
+	}
+	for _, raw := range media.TURNURLs {
+		if !strings.HasPrefix(raw, "turn:") && !strings.HasPrefix(raw, "turns:") {
+			errs = append(errs, fmt.Errorf("media.turn_urls entry %q must use a turn scheme", raw))
+		}
+	}
+	if len(media.TURNURLs) > 0 {
+		if len(media.TURNSecret) < 16 {
+			errs = append(errs, errors.New("media.turn_secret must be at least 16 characters when turn_urls is set"))
+		}
+		if media.TURNCredentialTTL.Std() <= 0 {
+			errs = append(errs, errors.New("media.turn_credential_ttl must be positive"))
+		}
+	}
+	if media.PublicIP != "" && net.ParseIP(media.PublicIP) == nil {
+		errs = append(errs, fmt.Errorf("media.public_ip must be an IP address, got %q", media.PublicIP))
+	}
+	if (media.UDPPortMin == 0) != (media.UDPPortMax == 0) {
+		errs = append(errs, errors.New("media.udp_port_min and media.udp_port_max must both be set or both be zero"))
+	}
+	if media.UDPPortMin != 0 {
+		if media.UDPPortMin < 1024 || media.UDPPortMin > 65535 {
+			errs = append(errs, errors.New("media.udp_port_min must be between 1024 and 65535"))
+		}
+		if media.UDPPortMax < media.UDPPortMin || media.UDPPortMax > 65535 {
+			errs = append(errs, errors.New("media.udp_port_max must be between udp_port_min and 65535"))
+		}
+	}
+	if media.MaxParticipants < 2 || media.MaxParticipants > 1000 {
+		errs = append(errs, errors.New("media.max_participants must be between 2 and 1000"))
+	}
+	if media.OpusChannels != 1 && media.OpusChannels != 2 {
+		errs = append(errs, errors.New("media.opus_channels must be 1 or 2"))
+	}
+	switch media.OpusFrameDurationMS {
+	case 10, 20, 40, 60:
+	default:
+		errs = append(errs, errors.New("media.opus_frame_duration_ms must be 10, 20, 40, or 60"))
+	}
+	if media.OpusMaxBitrateBPS < 6000 || media.OpusMaxBitrateBPS > 510000 {
+		errs = append(errs, errors.New("media.opus_max_bitrate_bps must be between 6000 and 510000"))
+	}
+	if media.ReconcileInterval.Std() <= 0 {
+		errs = append(errs, errors.New("media.reconcile_interval must be positive"))
+	}
 	return errors.Join(errs...)
 }
 

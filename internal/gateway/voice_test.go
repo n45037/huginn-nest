@@ -333,7 +333,19 @@ func TestVoiceSignalOuterBudgetCloses(t *testing.T) {
 	_ = readReady(t, conn)
 
 	for i := 0; i < voiceFrameCapacity+5; i++ {
-		sendClientOffer(t, conn)
+		raw, err := json.Marshal(map[string]any{"op": opVoiceSignal, "d": map[string]any{
+			"voice_session_id": voiceTestSession,
+			"type":             "offer",
+			"negotiation_id":   voiceTestNeg,
+			"sdp":              voiceTestSDP,
+		}})
+		if err != nil {
+			t.Fatalf("marshal voice signal: %v", err)
+		}
+		if err := conn.WriteMessage(websocket.TextMessage, raw); err != nil {
+			// The gateway may close mid-flood; the close frame is still read.
+			break
+		}
 	}
 	if got := readCloseCode(t, conn); got != closeRateLimited {
 		t.Fatalf("close code = %d, want %d", got, closeRateLimited)

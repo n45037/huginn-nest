@@ -127,7 +127,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     offer/candidate delivery, malformed frame close, abusive close, and
     no sequence consumption.
 
-- [ ] **Task 4 — HTTP voice API, permissions, flags, and runtime wiring.**
+- [x] **Task 4 — HTTP voice API, permissions, flags, and runtime wiring.**
   - `GET/POST/PATCH/DELETE /api/v1/channels/{channel_id}/voice` and
     `PATCH /api/v1/channels/{channel_id}/voice/{user_id}` with the pinned
     shapes and status codes, including optional join bodies, at least one update

@@ -40,6 +40,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/gateway"
 	"github.com/huginn/huginn-nest/internal/id"
 	"github.com/huginn/huginn-nest/internal/invite"
+	"github.com/huginn/huginn-nest/internal/media"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/retention"
@@ -63,6 +64,7 @@ type authTestEnv struct {
 	nestID    string
 	gateway   *gateway.Hub
 	retention *retentionSpy
+	media     *media.Service
 }
 
 func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
@@ -70,7 +72,17 @@ func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
 	return newAuthTestEnvWithConfig(t, open, nil)
 }
 
+func newVoiceTestEnv(t *testing.T, mediaEnabled bool) *authTestEnv {
+	t.Helper()
+	return newAuthTestEnvWithMedia(t, true, nil, mediaEnabled)
+}
+
 func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)) *authTestEnv {
+	t.Helper()
+	return newAuthTestEnvWithMedia(t, open, mutate, true)
+}
+
+func newAuthTestEnvWithMedia(t *testing.T, open bool, mutate func(*auth.Config), mediaEnabled bool) *authTestEnv {
 	t.Helper()
 	ctx := context.Background()
 	nestID := testNestID
@@ -163,6 +175,21 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 
 	retentionService := &retentionSpy{Worker: retention.NewWorker(st, gatewayHub, slog.New(slog.NewTextHandler(io.Discard, nil)))}
 
+	mediaConfig := media.DefaultConfig()
+	mediaConfig.Enabled = mediaEnabled
+	mediaConfig.Channels = st
+	mediaConfig.Authorizer = permResolver
+	mediaConfig.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	mediaConfig.Now = clock.Now
+	mediaService, err := media.New(mediaConfig)
+	if err != nil {
+		t.Fatalf("media.New: %v", err)
+	}
+	mediaService.SetPublisher(gatewayHub)
+	t.Cleanup(func() {
+		mediaService.Shutdown(context.Background())
+	})
+
 	app := New(Options{
 		NestID:       nestID,
 		Name:         "Test Nest",
@@ -181,6 +208,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		Attachments:  attachmentService,
 		Retention:    retentionService,
 		Gateway:      gatewayHub,
+		Media:        mediaService,
 		ReadyTimeout: time.Second,
 	})
 
@@ -193,6 +221,7 @@ func newAuthTestEnvWithConfig(t *testing.T, open bool, mutate func(*auth.Config)
 		nestID:    nestID,
 		gateway:   gatewayHub,
 		retention: retentionService,
+		media:     mediaService,
 	}
 }
 

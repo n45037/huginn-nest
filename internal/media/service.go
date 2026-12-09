@@ -256,6 +256,15 @@ func validateConfig(cfg Config) error {
 	return errors.Join(errs...)
 }
 
+// SetPublisher wires the gateway publisher after construction. It must be
+// called before the service starts serving requests.
+func (s *Service) SetPublisher(publisher Publisher) {
+	if s == nil {
+		return
+	}
+	s.cfg.Publisher = publisher
+}
+
 // Enabled reports whether joins and signaling are enabled.
 func (s *Service) Enabled() bool {
 	return s != nil && s.cfg.Enabled
@@ -279,7 +288,13 @@ func (s *Service) policy() MediaPolicy {
 }
 
 // Join creates, updates, or moves the caller's voice session.
+//
+// The channel and family identifiers are cloned before they are stored:
+// Fiber's route parameters may reference a reusable request buffer, and a
+// voice session outlives the request that created it.
 func (s *Service) Join(ctx context.Context, userID string, isOwner bool, familyID, channelID string, request JoinRequest) (Session, bool, error) {
+	channelID = strings.Clone(channelID)
+	familyID = strings.Clone(familyID)
 	resolved, err := s.resolve(ctx, userID, isOwner, channelID)
 	if err != nil {
 		return Session{}, false, err
@@ -862,6 +877,7 @@ func (s *Service) setSpeakAllowed(userID, sessionID string, allowed bool) {
 	session := s.sessions[userID]
 	if session != nil && session.id == sessionID {
 		session.speakAllowed = allowed
+		s.updateSFUFlagsLocked(session)
 	}
 	s.mu.Unlock()
 }

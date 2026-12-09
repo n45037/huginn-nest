@@ -87,6 +87,8 @@ type Options struct {
 	Attachments *attachments.Service
 	Retention   RetentionService
 	Gateway     *gateway.Hub
+	// Media is the voice subsystem. Nil keeps the voice routes and flags off.
+	Media VoiceService
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -112,6 +114,7 @@ type server struct {
 	attachments  *attachments.Service
 	retention    RetentionService
 	gateway      *gateway.Hub
+	voice        VoiceService
 	messageLimit *fixedWindowLimiter
 	uploadLimit  *fixedWindowLimiter
 	readyTimeout time.Duration
@@ -154,6 +157,7 @@ func New(opts Options) *fiber.App {
 		attachments:  opts.Attachments,
 		retention:    opts.Retention,
 		gateway:      opts.Gateway,
+		voice:        opts.Media,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
 		uploadLimit:  newFixedWindowLimiter(uploadRateLimit, uploadRatePeriod),
 		readyTimeout: readyTimeout,
@@ -242,6 +246,14 @@ func New(opts Options) *fiber.App {
 	if s.auth != nil && s.attachments != nil {
 		app.Post("/api/v1/channels/:channel_id/attachments", s.requireAuth, s.uploadAttachment)
 		app.Get("/api/v1/attachments/:attachment_id", s.requireAuth, s.downloadAttachment)
+	}
+
+	if s.auth != nil && s.voice != nil {
+		app.Get("/api/v1/channels/:channel_id/voice", s.requireAuth, s.voiceRoster)
+		app.Post("/api/v1/channels/:channel_id/voice", s.requireAuth, s.voiceJoin)
+		app.Patch("/api/v1/channels/:channel_id/voice", s.requireAuth, requireJSON, s.voiceUpdate)
+		app.Delete("/api/v1/channels/:channel_id/voice", s.requireAuth, s.voiceLeave)
+		app.Patch("/api/v1/channels/:channel_id/voice/:user_id", s.requireAuth, requireJSON, s.voiceModerate)
 	}
 
 	if s.gateway != nil {
