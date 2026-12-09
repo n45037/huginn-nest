@@ -86,7 +86,11 @@ func RunWorker(in io.Reader, out io.Writer) int {
 	defer stopWatch()
 
 	if err := state.DoString(job.Source); err != nil {
-		_ = emitter.send(wireMessage{Type: "error", Message: worker.errorText(err)})
+		message := worker.errorText(err)
+		if ctx.Err() == context.DeadlineExceeded {
+			message = "execution timed out"
+		}
+		_ = emitter.send(wireMessage{Type: "error", Message: message})
 		_ = emitter.send(wireMessage{Type: "done"})
 		return 0
 	}

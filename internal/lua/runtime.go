@@ -422,6 +422,7 @@ func (r *Runtime) reload(ctx context.Context, force bool) ([]Script, error) {
 			storage:     make(map[string]string, len(storage)),
 			commands:    make(map[string]string),
 			commandSink: commands,
+			dryRun:      true,
 		}
 		for key, value := range storage {
 			handler.storage[key] = value
@@ -473,6 +474,7 @@ type runHandler struct {
 	storageBytes int
 	commands     map[string]string
 	commandSink  map[string]Command
+	dryRun       bool
 }
 
 func (h *runHandler) SendMessage(ctx context.Context, scriptID, channelID, content string, replyTo *string) (string, error) {
@@ -481,6 +483,9 @@ func (h *runHandler) SendMessage(ctx context.Context, scriptID, channelID, conte
 	}
 	if !h.script.Has(CapabilityMessagesSend) {
 		return "", fmt.Errorf("%w: %s is required", ErrCapability, CapabilityMessagesSend)
+	}
+	if h.dryRun {
+		return "", fmt.Errorf("messages are unavailable during validation")
 	}
 	if h.runtime.host == nil {
 		return "", fmt.Errorf("messaging is unavailable")
@@ -513,6 +518,9 @@ func (h *runHandler) SetStorage(ctx context.Context, scriptID, key, value string
 	}
 	if !h.script.Has(CapabilityStorage) {
 		return fmt.Errorf("%w: %s is required", ErrCapability, CapabilityStorage)
+	}
+	if h.dryRun {
+		return fmt.Errorf("storage is unavailable during validation")
 	}
 	if err := ValidateStorageKey(key); err != nil {
 		return err

@@ -78,7 +78,11 @@ type recordingLua struct {
 	voices   []string
 }
 
-func (r *recordingLua) Enabled() bool { return r.enabled }
+func (r *recordingLua) Enabled() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.enabled
+}
 
 func (r *recordingLua) NotifyMessage(event lua.MessageEvent) {
 	r.mu.Lock()
