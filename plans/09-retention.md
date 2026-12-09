@@ -59,7 +59,7 @@ Nest retention operations in `spec/openapi/nest.v1.yaml`.
     prune order/cascades/boundaries/queue, reclaim, concurrent insert/delete
     invariants.
 
-- [ ] **Task 2 — Retention settings and async worker.**
+- [x] **Task 2 — Retention settings and async worker.**
   - `internal/retention`: settings validation/merge, status/update service,
     defaults, and a worker with a non-blocking wake signal.
   - Startup reconciliation; immediate drain when enabled; oldest-first batches
