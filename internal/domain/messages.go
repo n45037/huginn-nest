@@ -26,6 +26,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/huginn/huginn-nest/internal/id"
@@ -120,7 +121,11 @@ func (c *Community) CreateMessage(
 	existing, err := c.store.MessageByAuthorNonce(ctx, author.ID, input.Nonce)
 	if err == nil {
 		if sameMessage(existing, channelID, content, embedsJSON, input.ReplyTo, attachmentIDs) {
-			return existing, true, nil
+			messages := []store.Message{existing}
+			if err := c.hydrateReactions(ctx, messages, author.ID); err != nil {
+				return store.Message{}, false, err
+			}
+			return messages[0], true, nil
 		}
 		return store.Message{}, false, NonceConflict(existing.ID)
 	}
@@ -171,7 +176,11 @@ func (c *Community) CreateMessage(
 			return store.Message{}, false, Internal(lookupErr)
 		}
 		if sameMessage(existing, channelID, content, embedsJSON, input.ReplyTo, attachmentIDs) {
-			return existing, true, nil
+			messages := []store.Message{existing}
+			if err := c.hydrateReactions(ctx, messages, author.ID); err != nil {
+				return store.Message{}, false, err
+			}
+			return messages[0], true, nil
 		}
 		return store.Message{}, false, NonceConflict(existing.ID)
 	}
@@ -185,11 +194,15 @@ func (c *Community) CreateMessage(
 	if err != nil {
 		return store.Message{}, false, Internal(err)
 	}
-	return hydrated, false, nil
+	messages := []store.Message{hydrated}
+	if err := c.hydrateReactions(ctx, messages, author.ID); err != nil {
+		return store.Message{}, false, err
+	}
+	return messages[0], false, nil
 }
 
-// GetMessage returns a message in a channel.
-func (c *Community) GetMessage(ctx context.Context, channelID, messageID string) (store.Message, error) {
+// GetMessage returns a message in a channel with viewer-relative reactions.
+func (c *Community) GetMessage(ctx context.Context, channelID, messageID, viewerID string) (store.Message, error) {
 	if err := validateChannelID(channelID); err != nil {
 		return store.Message{}, err
 	}
@@ -206,16 +219,21 @@ func (c *Community) GetMessage(ctx context.Context, channelID, messageID string)
 	if err != nil {
 		return store.Message{}, Internal(err)
 	}
-	return message, nil
+	messages := []store.Message{message}
+	if err := c.hydrateReactions(ctx, messages, viewerID); err != nil {
+		return store.Message{}, err
+	}
+	return messages[0], nil
 }
 
-// ListMessages returns a validated message page.
+// ListMessages returns a validated message page with viewer-relative reactions.
 func (c *Community) ListMessages(
 	ctx context.Context,
 	channelID string,
 	selector store.MessageSelector,
 	cursorID string,
 	limit int,
+	viewerID string,
 ) (store.MessagePage, error) {
 	if err := validateChannelID(channelID); err != nil {
 		return store.MessagePage{}, err
@@ -238,6 +256,9 @@ func (c *Community) ListMessages(
 	if err != nil {
 		return store.MessagePage{}, Internal(err)
 	}
+	if err := c.hydrateReactions(ctx, page.Items, viewerID); err != nil {
+		return store.MessagePage{}, err
+	}
 	return page, nil
 }
 
@@ -256,7 +277,7 @@ func (c *Community) UpdateMessage(
 	if err := validateMessageID(messageID); err != nil {
 		return store.Message{}, err
 	}
-	message, err := c.GetMessage(ctx, channelID, messageID)
+	message, err := c.GetMessage(ctx, channelID, messageID, author.ID)
 	if err != nil {
 		return store.Message{}, err
 	}
@@ -304,7 +325,11 @@ func (c *Community) UpdateMessage(
 	if err != nil {
 		return store.Message{}, Internal(err)
 	}
-	return updated, nil
+	messages := []store.Message{updated}
+	if err := c.hydrateReactions(ctx, messages, author.ID); err != nil {
+		return store.Message{}, err
+	}
+	return messages[0], nil
 }
 
 // DeleteMessage removes a message. A missing message in a visible channel is a
@@ -342,6 +367,82 @@ func (c *Community) DeleteMessage(
 		return false, Internal(err)
 	}
 	return deleted, nil
+}
+
+// AddReaction records the user's reaction and returns the count after the
+// change and whether it changed.
+func (c *Community) AddReaction(ctx context.Context, channelID, messageID, userID, emoji string) (int, bool, error) {
+	if err := c.validateReactionTarget(ctx, channelID, messageID, userID, emoji); err != nil {
+		return 0, false, err
+	}
+	count, changed, err := c.store.AddReaction(ctx, messageID, userID, emoji, c.now().UTC().Truncate(time.Millisecond))
+	if err != nil {
+		return 0, false, Internal(err)
+	}
+	return count, changed, nil
+}
+
+// RemoveReaction removes the user's reaction and returns the count after the
+// change and whether it changed.
+func (c *Community) RemoveReaction(ctx context.Context, channelID, messageID, userID, emoji string) (int, bool, error) {
+	if err := c.validateReactionTarget(ctx, channelID, messageID, userID, emoji); err != nil {
+		return 0, false, err
+	}
+	count, changed, err := c.store.RemoveReaction(ctx, messageID, userID, emoji)
+	if err != nil {
+		return 0, false, Internal(err)
+	}
+	return count, changed, nil
+}
+
+func (c *Community) validateReactionTarget(ctx context.Context, channelID, messageID, userID, emoji string) error {
+	if err := validateChannelID(channelID); err != nil {
+		return err
+	}
+	if err := validateMessageID(messageID); err != nil {
+		return err
+	}
+	if err := validateEmoji(emoji); err != nil {
+		return err
+	}
+	if _, err := c.GetMessage(ctx, channelID, messageID, userID); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Community) hydrateReactions(ctx context.Context, messages []store.Message, viewerID string) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	messageIDs := make([]string, 0, len(messages))
+	for _, message := range messages {
+		messageIDs = append(messageIDs, message.ID)
+	}
+	summaries, err := c.store.ReactionSummaries(ctx, messageIDs, viewerID)
+	if err != nil {
+		return Internal(err)
+	}
+	for i := range messages {
+		messages[i].Reactions = summaries[messages[i].ID]
+	}
+	return nil
+}
+
+func validateEmoji(emoji string) error {
+	if !utf8.ValidString(emoji) {
+		return InvalidField("emoji", "must be valid UTF-8")
+	}
+	count := utf8.RuneCountInString(emoji)
+	if count < 1 || count > 64 {
+		return InvalidField("emoji", "must be 1-64 characters")
+	}
+	for _, r := range emoji {
+		if unicode.IsControl(r) {
+			return InvalidField("emoji", "must not contain control characters")
+		}
+	}
+	return nil
 }
 
 func (c *Community) parseMentions(ctx context.Context, content string, canEveryone bool) ([]store.User, bool, []string, error) {

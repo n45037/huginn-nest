@@ -36,12 +36,18 @@ type messageResponse struct {
 	Content         string                `json:"content"`
 	Embeds          json.RawMessage       `json:"embeds"`
 	Attachments     []attachmentResponse  `json:"attachments"`
-	Reactions       []any                 `json:"reactions"`
+	Reactions       []reactionResponse    `json:"reactions"`
 	Mentions        []userSummaryResponse `json:"mentions"`
 	ReplyTo         *string               `json:"reply_to"`
 	MentionEveryone bool                  `json:"mention_everyone"`
 	CreatedAt       string                `json:"created_at"`
 	EditedAt        *string               `json:"edited_at"`
+}
+
+type reactionResponse struct {
+	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
+	Me    bool   `json:"me"`
 }
 
 type messageCreateRequest struct {
@@ -76,6 +82,7 @@ func (o *optionalEmbeds) UnmarshalJSON(data []byte) error {
 }
 
 func (s *server) listMessages(c fiber.Ctx) error {
+	principal := currentPrincipal(c)
 	channelID := c.Params("channel_id")
 	if _, err := s.requireChannelPermission(c, channelID, 0); err != nil {
 		return err
@@ -130,7 +137,7 @@ func (s *server) listMessages(c fiber.Ctx) error {
 		}
 	}
 
-	page, err := s.community.ListMessages(c.Context(), channelID, selector, cursorID, limit)
+	page, err := s.community.ListMessages(c.Context(), channelID, selector, cursorID, limit, principal.User.ID)
 	if errors.Is(err, domain.ErrInvalidCursor) {
 		parameter := selectorName
 		if parameter == "" {
@@ -217,11 +224,12 @@ func (s *server) createMessage(c fiber.Ctx) error {
 }
 
 func (s *server) getMessage(c fiber.Ctx) error {
+	principal := currentPrincipal(c)
 	channelID := c.Params("channel_id")
 	if _, err := s.requireChannelPermission(c, channelID, 0); err != nil {
 		return err
 	}
-	message, err := s.community.GetMessage(c.Context(), channelID, c.Params("message_id"))
+	message, err := s.community.GetMessage(c.Context(), channelID, c.Params("message_id"), principal.User.ID)
 	if err != nil {
 		return s.writeDomainError(c, err)
 	}
@@ -309,20 +317,27 @@ func messageJSON(message store.Message) messageResponse {
 	for _, attachment := range message.Attachments {
 		attachments = append(attachments, attachmentJSON(attachment))
 	}
+	reactions := make([]reactionResponse, 0, len(message.Reactions))
+	for _, reaction := range message.Reactions {
+		reactions = append(reactions, reactionResponse{
+			Emoji: reaction.Emoji,
+			Count: reaction.Count,
+			Me:    reaction.Me,
+		})
+	}
 	var editedAt *string
 	if message.EditedAt != nil {
 		value := protocol.FormatTimestamp(*message.EditedAt)
 		editedAt = &value
 	}
 	return messageResponse{
-		ID:          message.ID,
-		ChannelID:   message.ChannelID,
-		Author:      userSummaryJSON(message.Author),
-		Content:     message.Content,
-		Embeds:      embeds,
-		Attachments: attachments,
-		// Reactions land in N08 task 4; an empty array is normative until then.
-		Reactions:       []any{},
+		ID:              message.ID,
+		ChannelID:       message.ChannelID,
+		Author:          userSummaryJSON(message.Author),
+		Content:         message.Content,
+		Embeds:          embeds,
+		Attachments:     attachments,
+		Reactions:       reactions,
 		Mentions:        mentions,
 		ReplyTo:         message.ReplyTo,
 		MentionEveryone: message.MentionEveryone,

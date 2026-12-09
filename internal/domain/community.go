@@ -73,6 +73,9 @@ type CommunityStore interface {
 	DeleteMessage(ctx context.Context, messageID string) (bool, error)
 	LastAuthorMessageAt(ctx context.Context, channelID, authorID string) (time.Time, error)
 	ListMessages(ctx context.Context, channelID string, selector store.MessageSelector, cursorID string, limit int) (store.MessagePage, error)
+	AddReaction(ctx context.Context, messageID, userID, emoji string, now time.Time) (int, bool, error)
+	RemoveReaction(ctx context.Context, messageID, userID, emoji string) (int, bool, error)
+	ReactionSummaries(ctx context.Context, messageIDs []string, viewerID string) (map[string][]store.ReactionSummary, error)
 	UserByUsername(ctx context.Context, username string) (store.User, error)
 }
 

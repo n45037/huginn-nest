@@ -56,7 +56,7 @@ the Attachments/Reactions operations in `spec/openapi/nest.v1.yaml`,
   - Queue file deletions transactionally on message delete; queue channel-delete files.
   - Tests: create with attachments, empty content with attachments, replay/conflict, unavailable IDs, delete queue, hydration, message JSON shape.
 
-- [ ] **Task 4 — Reactions.**
+- [x] **Task 4 — Reactions.**
   - `PUT`/`DELETE /api/v1/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me`, both idempotent `204`.
   - Validate percent-decoded UTF-8 emoji, 1–64 code points, exact string comparison, no control characters.
   - Require `VIEW_CHANNEL` + `SEND_MESSAGES`; unknown/hidden messages return `404`.

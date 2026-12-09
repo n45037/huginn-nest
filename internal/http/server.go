@@ -204,6 +204,8 @@ func New(opts Options) *fiber.App {
 		app.Get("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, s.getMessage)
 		app.Patch("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, requireJSON, s.updateMessage)
 		app.Delete("/api/v1/channels/:channel_id/messages/:message_id", s.requireAuth, s.deleteMessage)
+		app.Put("/api/v1/channels/:channel_id/messages/:message_id/reactions/:emoji/@me", s.requireAuth, s.addReaction)
+		app.Delete("/api/v1/channels/:channel_id/messages/:message_id/reactions/:emoji/@me", s.requireAuth, s.removeReaction)
 	}
 
 	if s.auth != nil && s.members != nil {

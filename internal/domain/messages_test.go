@@ -305,20 +305,20 @@ func TestGetAndListMessageValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMessage: %v", err)
 	}
-	got, err := community.GetMessage(ctx, channel.ID, message.ID)
+	got, err := community.GetMessage(ctx, channel.ID, message.ID, author.ID)
 	if err != nil || got.ID != message.ID {
 		t.Fatalf("GetMessage = %+v, %v", got, err)
 	}
-	if _, err := community.GetMessage(ctx, "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV", message.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := community.GetMessage(ctx, "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV", message.ID, author.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("wrong channel error = %v", err)
 	}
-	if _, err := community.ListMessages(ctx, channel.ID, store.MessagesNewest, "", 0); err == nil {
+	if _, err := community.ListMessages(ctx, channel.ID, store.MessagesNewest, "", 0, author.ID); err == nil {
 		t.Fatal("zero limit accepted")
 	}
-	if _, err := community.ListMessages(ctx, channel.ID, store.MessagesBefore, "not-a-message", 10); !errors.Is(err, ErrInvalidCursor) {
+	if _, err := community.ListMessages(ctx, channel.ID, store.MessagesBefore, "not-a-message", 10, author.ID); !errors.Is(err, ErrInvalidCursor) {
 		t.Fatalf("bad cursor error = %v", err)
 	}
-	page, err := community.ListMessages(ctx, channel.ID, store.MessagesNewest, "", 10)
+	page, err := community.ListMessages(ctx, channel.ID, store.MessagesNewest, "", 10, author.ID)
 	if err != nil || len(page.Items) != 1 {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
