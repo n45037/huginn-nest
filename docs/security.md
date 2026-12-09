@@ -221,6 +221,28 @@ time. Never proxy arbitrary user URLs.
 - gopher-lua v1.1.2 has no instruction hook or UTF-8 library; wall-clock and
   memory limits are the CPU/memory boundary, and `utf8` is unavailable.
 
+## Admin, metrics, and backups (N13)
+
+- The metrics/pprof listener is disabled by default and separate from the public
+  API. It binds to loopback by default; a non-loopback bind requires a token of
+  at least 16 characters. Tokens are compared in constant time and never logged.
+- pprof is a separate opt-in because profiles can pause the process. Keep the
+  admin listener on a private interface or behind a private proxy.
+- Public responses carry `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a deny-all CSP,
+  `Cross-Origin-Resource-Policy: same-origin`, and a restrictive
+  `Permissions-Policy`. HSTS is sent only when `public_url` is HTTPS.
+- JSON request bodies are capped at 1 MiB before binding; attachments keep the
+  larger multipart limit and their own content/size validation. No nest code
+  performs outbound HTTP fetches, so there is no SSRF surface in v1; the flock
+  client is a future addition and must use the SSRF-safe client.
+- Backups contain the database, both private keys, and every attachment. They
+  are written 0600 and must be stored as secrets. Restore verifies every
+  manifest hash and rejects absolute paths, `..`, symlinks, duplicate entries,
+  and non-regular files before extraction.
+- `nest db integrity` runs SQLite `integrity_check` and `foreign_key_check`;
+  operators should run it before and after upgrades.
+
 ## Logging
 
 - Request logs include request ID, method, route, status, and duration. They do

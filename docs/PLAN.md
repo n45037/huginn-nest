@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N13 hardening and release in progress
+Status: N13 hardening and release complete
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -250,7 +250,7 @@ Video (N11):
 | N10 Voice signaling and SFU | complete | `plans/10-voice.md` |
 | N11 Video and screen share | complete | `plans/11-video.md` |
 | N12 Lua runtime | complete | `plans/12-lua.md` |
-| N13 Hardening and release | in progress | `plans/13-hardening-release.md` |
+| N13 Hardening and release | complete | `plans/13-hardening-release.md` |
 
 Each chunk has 3–5 tasks and must fit in one session. See `AGENTS.md` for the stop rule.
 
@@ -320,8 +320,14 @@ Create ADRs in `docs/adr/` for:
   cover messages, commands, member joins, voice state, and a reserved leave
   hook; operator CLI lifecycle and `features.lua` are wired. There is no wire
   admin surface because the pinned contract defines none.
-- Git repository is initialized; N01–N12 are committed on `main`.
+- N13 hardening and release is complete: private Prometheus/pprof admin
+  listener, public security headers and JSON body limits, verified
+  backup/restore with migration and SQLite integrity commands, GoReleaser
+  binaries/checksums, a tag-triggered release workflow with multi-arch GHCR
+  images, and the operations/upgrade/compatibility documentation.
+- Git repository is initialized; N01–N13 are committed on `main`.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/12-lua.md` are complete.
-- Next: N13 hardening and release. Materialize `plans/13-hardening-release.md`
-  from the master plan before coding.
+- `plans/01-foundation.md` through `plans/13-hardening-release.md` are complete.
+- Next: tag and publish the release, then run cross-repo compatibility tests in
+  `huginn-client` and `huginn-flock`. Any new wire feature starts in
+  `huginn-protocol`, not here.

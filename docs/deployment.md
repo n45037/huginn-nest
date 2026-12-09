@@ -92,31 +92,31 @@ identity; losing `auth_ed25519.key` invalidates existing sessions; losing
 
 ## Backup and restore
 
-### Local binary or bind-mounted `./data`
-
-Online backup (server running, needs the `sqlite3` CLI):
+The supported path is the built-in verified archive:
 
 ```bash
-mkdir -p backups
-sqlite3 data/nest.db ".backup 'backups/nest-$(date +%Y%m%d-%H%M%S).db'"
-cp -p data/nest_ed25519.key data/auth_ed25519.key backups/
+nest backup "backups/nest-$(date +%Y%m%d-%H%M%S).tar.gz"
 ```
 
-A plain `cp` of `nest.db` while the server is running can miss WAL content. If
-you copy files manually, stop the server first:
+It takes a consistent SQLite snapshot with `VACUUM INTO` (safe while the server
+is running), includes `nest_ed25519.key`, `auth_ed25519.key` when present, and
+every attachment, and records SHA-256 hashes in a manifest. The archive is 0600
+and **contains private keys and message data**; encrypt it at rest and keep it
+outside the repository.
+
+Restore only while the nest is stopped, into an empty or non-existent data
+directory:
 
 ```bash
-tar -C data -czf "backups/nest-$(date +%Y%m%d-%H%M%S).tar.gz" .
+nest restore "backups/nest-YYYYmmdd-HHMMSS.tar.gz" --into /srv/huginn/data
 ```
 
-Restore into an empty data directory while the server is stopped:
+`nest restore` verifies every entry, rejects traversal/symlinks/duplicates, and
+refuses non-empty targets. Then start the nest and run `nest db integrity`. See
+`docs/operations.md` and `docs/upgrade.md`.
 
-```bash
-# Stop the nest with SIGTERM first.
-rm -rf data && mkdir -m 0700 data
-tar -C data -xzf backups/nest-YYYYmmdd-HHMMSS.tar.gz
-# Start the nest again.
-```
+Manual file copies are a fallback only: stop the server first and copy the whole
+data directory, because a plain copy of `nest.db` can miss WAL content.
 
 ### Compose named volume
 
@@ -247,6 +247,10 @@ Requirements:
   owner and inherits that account's live permissions. Changes are picked up
   without a restart. Review scripts before installing them; `timeout_ms` and
   `memory_mb` bound each run. See `docs/lua.md`.
+- Admin/metrics: disabled by default. Enable `[admin]` on `127.0.0.1:9090` (or
+  set a long `HUGINN_ADMIN_TOKEN` before binding elsewhere) and scrape
+  `/metrics` from the same host. `pprof` is a separate opt-in. The public
+  listener never exposes admin routes. See `docs/operations.md`.
 - Retention: off by default. The owner enables a global message cap through
   `PATCH /api/v1/nest/retention`; there is no TOML or environment setting.
   Eviction is asynchronous, deletes oldest messages first in batches, queues
@@ -274,8 +278,12 @@ Requirements:
       community's backup and disk budget before inviting members.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
-- [ ] Schedule encrypted backups of the data directory and test a restore.
-- [ ] Back up before every upgrade; confirm migrations applied cleanly.
+- [ ] Schedule encrypted `nest backup` archives and test a `nest restore` into a
+      disposable directory; the archive contains private keys.
+- [ ] Back up before every upgrade; confirm migrations applied cleanly with
+      `nest db status` and `nest db integrity`.
+- [ ] Decide whether the private admin listener is needed; keep it loopback-only
+      or token-protected and scrape `/metrics` from a private network.
 - [ ] Monitor disk space; retention and the attachment cleanup worker reclaim
       storage, but SQLite free pages are reused rather than always returned to
       the filesystem.

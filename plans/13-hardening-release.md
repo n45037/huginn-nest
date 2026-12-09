@@ -1,6 +1,6 @@
 # N13 — Hardening and release
 
-Status: in progress
+Status: complete
 Goal: Make the nest operable and shippable: private metrics and pprof admin,
 backup/restore with integrity checks, a security-header pass, reproducible
 release artifacts, and the upgrade/compatibility documentation.
@@ -37,7 +37,7 @@ Read first: `docs/PLAN.md` §10 and §14, `docs/security.md`,
   - Tag-triggered release workflow that runs `make check` and GoReleaser;
     Docker build remains reproducible and non-root.
   - `CHANGELOG.md`, compatibility matrix, and upgrade guide.
-- [ ] Task 5 — docs and verification
+- [x] Task 5 — docs and verification
   - `docs/operations.md` or equivalent for metrics, admin, backup/restore, and
     release verification.
   - Update README, architecture, security, deployment, PLAN, example config,

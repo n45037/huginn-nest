@@ -1,143 +1,145 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-09 by OpenCode (N12 Lua runtime)
+Updated: 2026-12-09 by OpenCode (N13 hardening and release)
 
 ## Hand-off
 
-- **Last session:** 2026-12-09 — completed N12 end to end.
-- **Current chunk:** N12 — Lua runtime. **Status: complete.** Do not start N13 in
-  this session.
-- **Next chunk:** N13 — Hardening and release. `plans/13-hardening-release.md` is
-  not materialized yet; materialize it from the master plan before coding. N13
-  owns metrics, backup/restore, integrity checks, security review, and release
-  packaging. The Lua gaps below are v1 scope, not N12 leftovers.
+- **Last session:** 2026-12-09 — completed N13 end to end.
+- **Current chunk:** N13 — Hardening and release. **Status: complete.** This is
+  the final nest chunk.
+- **Next task:** tag and publish the release (`v1.0.0`), then run cross-repo
+  compatibility tests in `huginn-client` and `huginn-flock` against this build.
+  Any new wire feature starts in `huginn-protocol`; do not add one here.
 - **Build/test:** `make check` is green (go vet, golangci-lint with 0 issues,
   `go test ./...`, build). `go test -race ./...` is green. `make spec-check`
-  passes against `1.0.0-rc.1`. `git diff --check` is clean.
-  `docker build -t huginn-nest:n12 .` succeeds, and a container run with
-  `HUGINN_LUA_ENABLED=true` reports ready and advertises `features.lua=true`. A
-  real-binary smoke test registered an owner, installed and enabled a script,
-  observed `on_message` and `on_command` replies, read logs, disabled the
-  script, and confirmed no further replies.
+  passes against `1.0.0-rc.1`. `git diff --check` is clean. The GoReleaser
+  config validates and `goreleaser release --snapshot --clean` builds all six
+  binaries and checksums. `docker build -t huginn-nest:n13 .` succeeds. A
+  real-binary smoke test enabled the admin listener, scraped `/metrics`, opened
+  pprof, confirmed the public listener returns 404 for `/metrics`, created a
+  backup, restored it into a fresh directory, verified the same nest ID and
+  `readyz`, and ran `nest db integrity` on both copies.
 - **What works:**
-  - All N01–N11 behavior remains.
-  - Optional `[lua]` config (`enabled`, `timeout_ms`, `memory_mb`), environment
-    overrides, validation, and `features.lua` in the well-known and nest-info
-    documents. Default is disabled.
-  - Migration `0009_lua`: scripts, per-script storage, per-script logs, and the
-    `lua.revision` settings counter. Script and log IDs use `scr_`/`lgl_`.
-  - Operator lifecycle: `nest lua add` (validates/compiles in a dry-run
-    sandbox, discovers hooks and commands), `list`, `enable`, `disable`,
-    `logs`, and `remove`. `--owner` defaults to the first owner account.
-  - Sandbox: one short-lived `nest lua-worker` child per invocation with an
-    empty environment; base/table/string/math only; `os`, `io`, `package`,
-    `debug`, `coroutine`, `channel`, `require`, `dofile`, `loadfile`, `load`,
-    `loadstring`, `getfenv`, `setfenv`, `collectgarbage`, `module`, and
-    `newproxy` are absent. `print` becomes an info log.
-  - Limits: 500 ms default wall clock, 32 MiB default heap watchdog (child exit
-    code 3), 50 host calls, 100 logs, 64 KiB storage per script (8 KiB per
-    value), 256 KiB source, 64 scripts, 8 scripts per event, 256-event queue,
-    60 script messages per minute per script.
-  - `huginn` module: `send_message`, `reply`, `get_member`, `register_command`,
-    `storage_get`, `storage_set`, and `log`. Host calls are JSON-line RPC and
-    are re-checked in the parent.
-  - Hooks: `on_message`, `on_command`, `on_member_join`, `on_member_leave`
-    (reserved), and `on_voice_state`. Message and voice hooks require the script
-    owner's live `VIEW_CHANNEL`; script messages require the owner's live
-    `SEND_MESSAGES` and are authored by the owner.
-  - Live reload: every lifecycle change bumps `lua.revision`; the running nest
-    checks it before each event and rebuilds scripts/commands without a restart.
-  - Script messages publish ordinary `message.create` dispatches and notify
-    retention. They do not re-enter Lua hooks.
-  - Docs: new `docs/lua.md`; updated README, architecture, security, deployment,
-    PLAN, example config, and `.env.example`.
+  - All N01–N12 behavior remains.
+  - Private admin listener (`[admin]`, `HUGINN_ADMIN_*`), disabled by default,
+    separate from the public listener. `/metrics` and optional `/debug/pprof/*`
+    are available; non-loopback binds require a token of at least 16 chars and
+    tokens are compared in constant time. Public `/metrics` is 404.
+  - Prometheus metrics: HTTP request count/duration/in-flight, Go/process
+    collectors, `nest_build_info`, message/attachment/pending-deletion gauges,
+    gateway sessions/online, Lua scripts/drops/runs/failures, and voice
+    participants/channels/forwarded RTP packets.
+  - Backup/restore: `nest backup <archive>` writes a 0600 tar.gz with a
+    `VACUUM INTO` SQLite snapshot, both private keys, all attachments, and a
+    versioned SHA-256 manifest. `nest restore <archive> --into <dir>` verifies
+    every entry, rejects traversal/symlinks/duplicates, requires an empty target,
+    extracts to a sibling temp dir, and renames into place.
+  - `nest db status` compares applied and embedded migrations; `nest db
+    integrity` runs `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
+  - Security headers on every public response: nosniff, DENY framing,
+    no-referrer, deny-all CSP, same-origin resource policy, restrictive
+    permissions policy, and HSTS only for an HTTPS `public_url`. JSON bodies are
+    capped at 1 MiB before binding.
+  - Release: `.goreleaser.yaml` for linux/darwin/windows amd64/arm64 with
+    version ldflags, archives, checksums, changelog, and snapshot support;
+    tag-triggered `.github/workflows/release.yml` runs `make check`, publishes
+    release artifacts, and pushes multi-arch GHCR images. CI validates the
+    GoReleaser config.
+  - Docs: new `docs/operations.md`, `docs/upgrade.md`, `docs/compatibility.md`,
+    `CHANGELOG.md`; updated README, architecture, security, deployment, PLAN,
+    example config, and `.env.example`.
 - **What is stubbed/broken:**
-  - The pinned protocol has no Lua admin API, script schema, or command
-    discovery. Lifecycle is CLI-only and commands cannot be discovered by
-    clients; `on_command` is parsed from `!name args` message text.
-  - gopher-lua v1.1.2 has no instruction-count hook and no `utf8` library.
-    Wall-clock plus memory limits replace the instruction budget; `utf8` is not
-    available to scripts.
-  - `on_member_leave` has no producer because the nest has no member-leave or
-    `member.remove` flow. The hook and runtime API are wired for the future.
-  - The memory watchdog samples heap usage every 25 ms; a very fast allocation
-    can reach the OS limit before the sample. The child boundary protects the
-    nest, not the child itself.
-  - No sandbox pool: every hook invocation starts a process. Lua is opt-in and
-    the queue drops events when full.
-  - Scripts cannot send embeds or attachments; only text.
+  - No tag or GitHub release has been published from this machine; the final
+    `v1.0.0` tag/release is an operator action.
+  - Metrics cover lifecycle and packet counts, not RTP jitter, loss, REMB,
+    selected layer, or per-script latency. These remain a N13+ observability
+    gap; no alerting rules ship in the repo.
+  - pprof is adapted through `httptest`, so long CPU/trace profiles are buffered
+    rather than streamed. Use short profiles or attach a debugger for long runs.
+  - There is no distributed tracing, no OpenTelemetry, and no metrics
+    persistence.
+  - Backups do not include `nest.toml`, reverse-proxy config, or TURN secrets;
+    restore those separately. Archives are not encrypted by the nest.
+  - No downgrade path after migrations; restore a backup instead.
+  - The release workflow publishes to GHCR and GitHub Releases, but has not been
+    executed on CI from this session.
   - Earlier gaps remain: kick/ban/timeout, `member.remove`, role assignment over
-    HTTP, user profile update/lookup, read states, typing, thumbnails,
-    standalone reaction list, persisted gateway sequences, trusted-proxy
-    config, audit retention, and TURN credential refresh during a long session.
-- **Next task:** materialize `plans/13-hardening-release.md` from the master plan,
-  then start N13 task 1. Do not add a Lua wire surface in N13; the pinned v1
-  contract does not define one.
+    HTTP, user profile update/lookup, read states, typing, thumbnails, standalone
+    reaction list, persisted gateway sequences, trusted-proxy config, audit
+    retention, TURN credential refresh, Lua instruction accounting/UTF-8, and a
+    Lua/command wire surface.
 - **Traps:**
-  - Migration order is `0001_init` … `0009_lua`. Never edit an applied
-    migration.
-  - Keep `_txlock=immediate` in the SQLite DSN, the unconditional message-count
-    triggers, and the retention/attachment/Lua worker shutdown ordering.
-  - The sandbox worker mode is selected by `HUGINN_LUA_WORKER=1` or the hidden
-    `nest lua-worker` argument before config/DB initialization. Do not move that
-    check after configuration loading.
-  - The child environment is deliberately empty. Do not inherit `HUGINN_*`
-    secrets into the runner.
-  - Memory-limit failures are child exit code 3. Do not emit an `error` message
-    before exiting or the parent will classify it as a script error instead of
-    `ErrLimit`.
-  - Child stdout is a JSON-lines protocol. All writes go through the mutexed
-    emitter; a stray `print`/`os.Stdout` write corrupts the protocol. `print` is
-    already redirected to logs.
-  - Storage accounting counts key+value bytes. Replacement subtracts the old
-    value but not the key; a new key adds both. Keep the child and parent quota
-    math in sync.
-  - Command registration in load mode must write to the replacement registry
-    (`commandSink`), not the live one. Registering in the live map during reload
-    leaves stale commands.
-  - Script messages must not call `NotifyMessage`; they would recursively run
-    hooks. The host path publishes only.
-  - `featuresForBuild` now takes `(mediaEnabled, videoEnabled, luaEnabled)`;
-    update tests when changing the signature.
-  - HTTP depends on the `LuaNotifier` interface, not `*lua.Runtime`; keep the
-    fake in `auth_handlers_test.go` in sync with new methods.
-  - Media events are fan out through `voiceEventPublisher` in `cmd/nest/lua.go`;
-    `media.Service.SetPublisher` should receive that wrapper, not the raw hub.
-  - `nest lua logs` accepts the script reference before or after `--limit`
-    (`logs echo --limit 10` and `logs --limit 10 echo` both work). Keep the
-    manual pre-parse.
-  - Sandbox tests re-execute the test binary through `TestMain` and the
-    `HUGINN_LUA_WORKER=1` environment. A package that adds sandbox integration
-    tests needs the same `TestMain` shape.
-  - Temporary smoke programs must be removed before committing. The N12 smoke
-    lived under `smoke_tmp/` and is gone.
+  - Migration order is `0001_init` … `0009_lua`. N13 adds no migration. Never
+    edit an applied migration.
+  - The admin listener is deliberately separate. Do not mount `/metrics` or
+    `/debug/pprof` on the public app.
+  - `admin.host` non-loopback without a token is a config error. Keep it that
+    way; the token is never logged.
+  - HTTP metrics use `c.Route().Path` for cardinality. Never label by raw path or
+    request ID.
+  - `limitJSONBody` only inspects `application/json`; multipart uploads use the
+    global Fiber limit and the attachment validators. Keep both paths.
+  - Security headers are installed before request ID/logging/spec-version
+    middleware so early errors still carry them.
+  - Backups include `nest_ed25519.key` and `auth_ed25519.key`; the archive is a
+    secret. `Create` requires the nest key; auth key is included when present.
+  - `VACUUM INTO` is used for consistency. Do not replace it with a file copy of
+    a live database.
+  - Archive entries are allowlisted (`manifest.json`, `nest.db`, both key names,
+    `attachments/<valid-key>`); restore re-verifies hashes and rejects
+    traversal/symlinks/duplicates. Do not relax this.
+  - `nest restore` accepts the archive before or after `--into` only because of
+    the manual pre-parse; Go's `flag` stops at the first positional.
+  - GoReleaser runs `go mod tidy`; do not let it rewrite unrelated dependency
+    blocks. Keep `dist/` gitignored.
+  - Dockerfile version labels require `ARG VERSION` in the final stage; the
+    build stage ARG does not carry over.
+  - Keep `_txlock=immediate`, the unconditional message-count triggers, and the
+    retention/attachment/Lua worker shutdown ordering.
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`, `git diff --check`
-  - `go test ./internal/lua/ -count=1 -v`
-  - `go test ./cmd/nest/ -count=1 -v`
-  - `HUGINN_LUA_ENABLED=true HUGINN_DATA_DIR=./data go run ./cmd/nest serve`
-  - `nest lua add --name echo --file echo.lua --capabilities messages.read,messages.send --enable`
-  - `nest lua logs --limit 20 echo`, `nest lua disable echo`
-  - `curl -fsS localhost:8080/.well-known/huginn` and check `features.lua`
-  - `docker build -t huginn-nest:n12 .`
+  - `make release-snapshot` (requires GoReleaser v2)
+  - `docker build -t huginn-nest:n13 .`
+  - `HUGINN_ADMIN_ENABLED=true HUGINN_ADMIN_PORT=9090 go run ./cmd/nest serve`
+  - `curl -fsS http://127.0.0.1:9090/metrics`
+  - `nest backup /secure/backups/nest.tar.gz`
+  - `nest restore /secure/backups/nest.tar.gz --into /srv/huginn/data`
+  - `nest db status`, `nest db integrity`
+  - `git tag v1.0.0 && git push origin v1.0.0` (operator action; triggers release)
 - **Open questions / protocol gaps:**
-  - A future protocol version could add script admin, command discovery, and
-    hook configuration. Any such change starts in `huginn-protocol` and must be
-    capability-gated and additive.
-  - The v1 contract has no member-leave event producer; `on_member_leave` stays
-    reserved until that flow exists.
-  - Instruction accounting, a persistent sandbox worker pool, per-script CPU
-    budgets, and a UTF-8 library are implementation choices for a later pass.
-  - Scripts are single-owner; there is no shared/bot identity or per-script
-    avatar. Messages show the owner's profile.
-  - The spec says a session is bound to one gateway connection, but the v1 REST
-    join has no connection identifier. The family binding remains the documented
-    workaround.
-  - Metrics names are recommended but no endpoint exists; N13 should add
-    Prometheus/OpenTelemetry for Lua runs, failures, limits, queue drops, and
-    latency.
+  - The pinned contract still has no Lua admin/command surface, member-remove
+    flow, kick/ban/timeout, role assignment, read states, or typing. Those start
+    in `huginn-protocol` if they are still wanted.
+  - Release signing (cosign/minisign) and SBOM generation are not configured;
+    checksums are provided.
+  - The admin listener is HTTP by default. If it is exposed beyond loopback, put
+    it behind a private TLS proxy or a service mesh; the token is not a
+    substitute for transport encryption.
+  - Cross-repo compatibility (client/flock) is not exercised in this repository;
+    it needs a disposable nest and the other repos' test harnesses.
+  - The project has no published release yet; the tag is the next step.
 
 ## Session log
+
+### 2026-12-09 — N13 hardening and release
+- Materialized `plans/13-hardening-release.md`.
+- Added `internal/metrics` and the private `internal/admin` listener with
+  bearer auth, Prometheus text exposition, optional pprof, and `[admin]` config.
+- Added HTTP request metrics, component stats (store/gateway/Lua/media), and
+  forwarded RTP packet counters.
+- Added `internal/backup` with verified archives, `nest backup`/`restore`,
+  `nest db status`/`integrity`, and store maintenance helpers.
+- Added public security headers, HSTS gating, a 1 MiB JSON body limit, and
+  regression tests.
+- Added GoReleaser config, the tag-triggered release workflow with multi-arch
+  GHCR images, `CHANGELOG.md`, `docs/compatibility.md`, `docs/upgrade.md`, and
+  `docs/operations.md`.
+- Verified `make check`, race tests, `make spec-check`, `git diff --check`, the
+  GoReleaser snapshot, Docker build, and real-binary admin/metrics and
+  backup/restore/integrity smoke tests.
+- Commits: `6ca407c` chunk, `abde403` metrics/admin, `bfc7771`
+  backup/restore/integrity, `f91a7c2` security headers, `2447af6` release
+  workflow, plus the final docs/verification commit.
 
 ### 2026-12-09 — N12 Lua runtime
 - Materialized `plans/12-lua.md`, recorded the missing Lua protocol surface, and

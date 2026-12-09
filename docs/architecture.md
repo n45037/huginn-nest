@@ -51,6 +51,9 @@ data/attachments/ (opaque attachment files)
 | `internal/retention` | Retention settings validation and the asynchronous eviction/disk-reclamation worker |
 | `internal/media` | Voice sessions, REST/event wire shapes, the embedded Pion v4 SFU, and `VOICE_SIGNAL` handling |
 | `internal/lua` | Sandboxed script execution, capability checks, hooks, storage, logs, and command registry |
+| `internal/metrics` | Prometheus registry, HTTP observations, and nest/gateway/Lua/voice collectors |
+| `internal/admin` | Private metrics/pprof Fiber listener with optional bearer auth |
+| `internal/backup` | Verified database/key/attachment archives and traversal-safe restore |
 | `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -98,6 +101,13 @@ script messages as the script owner and resolves the owner's permissions.
 - The media reconciler is a separate goroutine with explicit shutdown. It
   re-resolves permissions and channel existence because the nest has no
   permission-change hook.
+- The admin listener is a separate Fiber app with no routes on the public
+  listener. It binds to loopback by default; a non-loopback bind requires a
+  bearer token. Metrics are scraped on demand from live component snapshots.
+- Backup archives use a SQLite `VACUUM INTO` snapshot plus the private keys and
+  attachment files, with SHA-256 entries in a manifest. Restore verifies the
+  manifest, rejects traversal/symlinks/duplicates, extracts into a sibling
+  temporary directory, and renames it into place.
 - Lua hooks run in short-lived child processes with an empty environment. The
   runtime queues committed events without blocking the request path, re-checks
   capabilities and channel visibility in the parent, and reloads its script set
@@ -206,9 +216,10 @@ settings beyond retention.
 - `serve` starts the store, migrations, nest identity, keys, auth service,
   community defaults, member service, role service, permission resolver,
   attachment storage, cleanup worker, retention worker, gateway hub, optional
-  Lua runtime, and HTTP listener. Shutdown order is: stop accepting requests,
-  close gateway sessions with `4011`, stop the cleanup, retention, media, and
-  Lua workers, then close the database.
+  Lua runtime, optional admin listener, and HTTP listener. Shutdown order is:
+  stop accepting requests, close gateway sessions with `4011`, stop the cleanup,
+  retention, media, and Lua workers, close the admin listener, then close the
+  database.
 - The retention worker reconciles the count at startup, drains when enabled, and
   wakes on an interval or a non-blocking insert signal. Its settings are read
   from `nest_settings` on every pass.
