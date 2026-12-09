@@ -25,7 +25,7 @@ Read first: `docs/PLAN.md` §10 and §14, `docs/security.md`,
     `nest db integrity`, and migration status output.
   - Store helpers for snapshot, integrity check, foreign-key check, applied
     migrations, and metrics counts.
-- [ ] Task 3 — security hardening
+- [x] Task 3 — security hardening
   - Security headers on every public response.
   - Review and test body limits, upload validation, auth no-store behavior,
     gateway payload limits, and absence of outbound fetches.

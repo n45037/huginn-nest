@@ -193,6 +193,8 @@ func New(opts Options) *fiber.App {
 	})
 
 	app.Use(sanitizeRequestID())
+	app.Use(securityHeaders(publicURL))
+	app.Use(limitJSONBody(maxJSONBodyBytes))
 	app.Use(requestid.New())
 	app.Use(specVersionHeader())
 	app.Use(requestLogger(logger))
