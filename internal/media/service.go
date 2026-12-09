@@ -378,9 +378,10 @@ func (s *Service) Join(ctx context.Context, userID string, isOwner bool, familyI
 	var prepared *sfuParticipant
 	if s.sfu != nil {
 		prepared, err = s.sfu.prepareParticipant(channelID, userID, sessionID, s.senderLocked(userID, familyID), participantFlags{
-			selfMute:     request.SelfMute,
-			selfDeaf:     request.SelfDeaf,
-			speakAllowed: resolved.Has(permissions.Speak),
+			selfMute:      request.SelfMute,
+			selfDeaf:      request.SelfDeaf,
+			speakAllowed:  resolved.Has(permissions.Speak),
+			streamAllowed: resolved.Has(permissions.Stream),
 		})
 		if err != nil {
 			s.mu.Unlock()
@@ -900,6 +901,7 @@ func (s *Service) setStreamAllowed(userID, sessionID string, allowed bool) {
 	session := s.sessions[userID]
 	if session != nil && session.id == sessionID {
 		session.streamAllowed = allowed
+		s.updateSFUFlagsLocked(session)
 	}
 	s.mu.Unlock()
 }
@@ -933,11 +935,12 @@ func (s *Service) updateSFUFlagsLocked(session *voiceSession) {
 		return
 	}
 	s.sfu.updateFlags(session.userID, session.id, participantFlags{
-		selfMute:     session.selfMute,
-		selfDeaf:     session.selfDeaf,
-		serverMute:   session.serverMute,
-		serverDeaf:   session.serverDeaf,
-		speakAllowed: session.speakAllowed,
+		selfMute:      session.selfMute,
+		selfDeaf:      session.selfDeaf,
+		serverMute:    session.serverMute,
+		serverDeaf:    session.serverDeaf,
+		speakAllowed:  session.speakAllowed,
+		streamAllowed: session.streamAllowed,
 	})
 }
 

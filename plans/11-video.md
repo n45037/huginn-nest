@@ -78,7 +78,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     fixtures updated from empty video codecs to the enabled set.
   - Update `nest.example.toml`, `.env.example`, and the `[media]` docs.
 
-- [ ] **Task 2 — SFU video receive and simulcast forwarding.**
+- [x] **Task 2 — SFU video receive and simulcast forwarding.**
   - Accept one or more video m-lines per publisher, group simulcast layers by
     transceiver `mid`, and treat a separate m-line as a separate source (camera
     and screen share).

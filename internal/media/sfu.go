@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
@@ -81,16 +82,127 @@ type sfuChannel struct {
 }
 
 type participantFlags struct {
-	selfMute     bool
-	selfDeaf     bool
-	serverMute   bool
-	serverDeaf   bool
-	speakAllowed bool
+	selfMute      bool
+	selfDeaf      bool
+	serverMute    bool
+	serverDeaf    bool
+	speakAllowed  bool
+	streamAllowed bool
 }
 
 type subscriberTrack struct {
 	track  *webrtc.TrackLocalStaticRTP
 	sender *webrtc.RTPSender
+	video  *videoForward
+}
+
+// videoForward is the per-subscriber state for one publisher video source.
+// selectedRID is the simulcast layer currently forwarded to this subscriber.
+type videoForward struct {
+	mu          sync.Mutex
+	source      *videoSource
+	selectedRID string
+
+	seq      uint16
+	seqSet   bool
+	lastTS   uint32
+	tsSet    bool
+	tsOffset int64
+	lastIn   uint32
+	inSet    bool
+	delta    uint32
+	layer    string
+}
+
+// videoLayer is one simulcast encoding or a single non-simulcast track.
+type videoLayer struct {
+	rid   string
+	track *webrtc.TrackRemote
+}
+
+// videoSource is one logical video m-line from a publisher. Simulcast layers
+// share the m-line, so they share a source. Camera and screen share are
+// separate m-lines and therefore separate sources.
+type videoSource struct {
+	key       string
+	codec     webrtc.RTPCodecCapability
+	publisher *sfuParticipant
+
+	mu      sync.Mutex
+	layers  map[string]*videoLayer
+	lastPLI time.Time
+}
+
+func (s *videoSource) putLayer(layer *videoLayer) *videoLayer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := s.layers[layer.rid]
+	s.layers[layer.rid] = layer
+	return old
+}
+
+func (s *videoSource) removeLayer(layer *videoLayer) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.layers[layer.rid] != layer {
+		return false
+	}
+	delete(s.layers, layer.rid)
+	return true
+}
+
+func (s *videoSource) empty() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.layers) == 0
+}
+
+func (s *videoSource) layer(rid string) *videoLayer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.layers[rid]
+}
+
+// bestLayer returns the highest available layer not above maxRank. Unknown
+// RIDs and a RID-less single track are treated as full quality.
+func (s *videoSource) bestLayer(maxRank int) (string, *videoLayer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.layers) == 0 {
+		return "", nil
+	}
+	var best *videoLayer
+	bestRank := -1
+	fallback := ""
+	fallbackRank := 100
+	for rid, layer := range s.layers {
+		rank := videoLayerRank(rid)
+		if rank <= maxRank && (best == nil || rank > bestRank || (rank == bestRank && rid < best.rid)) {
+			best = layer
+			bestRank = rank
+		}
+		if rank < fallbackRank || (rank == fallbackRank && rid < fallback) {
+			fallback = rid
+			fallbackRank = rank
+		}
+	}
+	if best != nil {
+		return best.rid, best
+	}
+	return fallback, s.layers[fallback]
+}
+
+func videoLayerRank(rid string) int {
+	switch rid {
+	case "q":
+		return 1
+	case "h":
+		return 2
+	case "f", "":
+		return 3
+	default:
+		return 2
+	}
 }
 
 type signalLimiter struct {
@@ -118,6 +230,7 @@ func (l *signalLimiter) allow(now time.Time) (allowed, abuse bool) {
 }
 
 type sfuParticipant struct {
+	sf        *sfu
 	sessionID string
 	userID    string
 	channel   *sfuChannel
@@ -134,14 +247,17 @@ type sfuParticipant struct {
 	localUfrag     string
 	outTracks      map[string]*subscriberTrack
 	published      *webrtc.TrackRemote
+	videoSources   map[string]*videoSource
 	limiter        signalLimiter
 	limitedAt      time.Time // guarded by p.mu; suppresses rate_limited floods
 
-	selfMute     atomic.Bool
-	selfDeaf     atomic.Bool
-	serverMute   atomic.Bool
-	serverDeaf   atomic.Bool
-	speakAllowed atomic.Bool
+	selfMute      atomic.Bool
+	selfDeaf      atomic.Bool
+	serverMute    atomic.Bool
+	serverDeaf    atomic.Bool
+	speakAllowed  atomic.Bool
+	streamAllowed atomic.Bool
+	videoBudget   atomic.Int64
 
 	lastRTP    atomic.Int64
 	speaking   atomic.Bool
@@ -279,13 +395,15 @@ func opusFmtp(policy OpusPolicy) string {
 // visible, so a join can fail without destroying an existing session.
 func (sf *sfu) prepareParticipant(channelID, userID, sessionID string, sender SignalSender, flags participantFlags) (*sfuParticipant, error) {
 	p := &sfuParticipant{
-		sessionID:   sessionID,
-		userID:      userID,
-		sender:      sender,
-		outTracks:   make(map[string]*subscriberTrack),
-		negotiateCh: make(chan struct{}, 1),
-		stop:        make(chan struct{}),
-		workerDone:  make(chan struct{}),
+		sf:           sf,
+		sessionID:    sessionID,
+		userID:       userID,
+		sender:       sender,
+		outTracks:    make(map[string]*subscriberTrack),
+		videoSources: make(map[string]*videoSource),
+		negotiateCh:  make(chan struct{}, 1),
+		stop:         make(chan struct{}),
+		workerDone:   make(chan struct{}),
 	}
 	p.applyFlags(flags)
 
@@ -295,7 +413,11 @@ func (sf *sfu) prepareParticipant(channelID, userID, sessionID string, sender Si
 	}
 	p.pc = pc
 	pc.OnICECandidate(p.onICECandidate)
-	pc.OnTrack(func(track *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+	pc.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+		if track.Kind() == webrtc.RTPCodecTypeVideo {
+			go sf.acceptVideoTrack(p, receiver, track)
+			return
+		}
 		go sf.acceptTrack(p, track)
 	})
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
@@ -374,7 +496,7 @@ func (sf *sfu) removeParticipant(userID, sessionID string) {
 	}
 	ch.mu.RUnlock()
 	for _, sub := range subscribers {
-		sub.removeSubscriberTrack(userID)
+		sub.removePublisherTracks(userID)
 		sub.triggerNegotiation()
 	}
 }
@@ -608,6 +730,79 @@ func (sf *sfu) acceptTrack(p *sfuParticipant, track *webrtc.TrackRemote) {
 	}
 }
 
+func (sf *sfu) acceptVideoTrack(p *sfuParticipant, receiver *webrtc.RTPReceiver, track *webrtc.TrackRemote) {
+	if !sf.videoEnabled {
+		drainTrack(track)
+		return
+	}
+	switch track.Codec().MimeType {
+	case webrtc.MimeTypeVP8, webrtc.MimeTypeVP9:
+	default:
+		drainTrack(track)
+		return
+	}
+
+	sourceKey := videoSourceKey(receiver, track)
+	layer := &videoLayer{rid: track.RID(), track: track}
+
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		drainTrack(track)
+		return
+	}
+	source := p.videoSources[sourceKey]
+	created := source == nil
+	if created {
+		source = &videoSource{
+			key:       sourceKey,
+			codec:     track.Codec().RTPCodecCapability,
+			publisher: p,
+			layers:    make(map[string]*videoLayer),
+		}
+		p.videoSources[sourceKey] = source
+	}
+	p.mu.Unlock()
+
+	source.putLayer(layer)
+	if created {
+		sf.propagateVideoSource(p, source)
+	} else {
+		sf.refreshSourceSelections(p, source)
+	}
+
+	for {
+		packet, _, err := track.ReadRTP()
+		if err != nil {
+			sf.dropVideoLayer(p, source, layer)
+			return
+		}
+		if !p.streamAllowed.Load() {
+			continue
+		}
+		sf.forwardVideo(p, source, layer, packet)
+	}
+}
+
+func drainTrack(track *webrtc.TrackRemote) {
+	for {
+		if _, _, err := track.ReadRTP(); err != nil {
+			return
+		}
+	}
+}
+
+func videoSourceKey(receiver *webrtc.RTPReceiver, track *webrtc.TrackRemote) string {
+	if receiver != nil {
+		if transceiver := receiver.RTPTransceiver(); transceiver != nil {
+			if mid := transceiver.Mid(); mid != "" {
+				return mid
+			}
+		}
+	}
+	return track.StreamID() + "/" + track.ID()
+}
+
 func (sf *sfu) propagateTrack(publisher *sfuParticipant, track *webrtc.TrackRemote) {
 	codec := track.Codec().RTPCodecCapability
 	ch := publisher.channel
@@ -624,6 +819,75 @@ func (sf *sfu) propagateTrack(publisher *sfuParticipant, track *webrtc.TrackRemo
 		if sub.addSubscriberTrack(publisher.userID, codec) {
 			sub.triggerNegotiation()
 		}
+	}
+}
+
+func (sf *sfu) propagateVideoSource(publisher *sfuParticipant, source *videoSource) {
+	ch := publisher.channel
+	ch.mu.RLock()
+	subscribers := make([]*sfuParticipant, 0, len(ch.participants))
+	for _, sub := range ch.participants {
+		if sub != publisher {
+			subscribers = append(subscribers, sub)
+		}
+	}
+	ch.mu.RUnlock()
+
+	for _, sub := range subscribers {
+		if sub.addSubscriberVideoTrack(publisher.userID, source) {
+			sub.triggerNegotiation()
+		}
+	}
+}
+
+func (sf *sfu) refreshSourceSelections(publisher *sfuParticipant, source *videoSource) {
+	ch := publisher.channel
+	ch.mu.RLock()
+	subscribers := make([]*sfuParticipant, 0, len(ch.participants))
+	for _, sub := range ch.participants {
+		subscribers = append(subscribers, sub)
+	}
+	ch.mu.RUnlock()
+
+	for _, sub := range subscribers {
+		sub.mu.Lock()
+		entries := make([]*subscriberTrack, 0, len(sub.outTracks))
+		for _, entry := range sub.outTracks {
+			if entry.video != nil && entry.video.source == source {
+				entries = append(entries, entry)
+			}
+		}
+		sub.mu.Unlock()
+		for _, entry := range entries {
+			sf.refreshVideoSelection(sub, entry)
+		}
+	}
+}
+
+func (sf *sfu) dropVideoLayer(publisher *sfuParticipant, source *videoSource, layer *videoLayer) {
+	if !source.removeLayer(layer) {
+		return
+	}
+	if !source.empty() {
+		sf.refreshSourceSelections(publisher, source)
+		return
+	}
+
+	publisher.mu.Lock()
+	if publisher.videoSources[source.key] == source {
+		delete(publisher.videoSources, source.key)
+	}
+	publisher.mu.Unlock()
+
+	ch := publisher.channel
+	ch.mu.RLock()
+	subscribers := make([]*sfuParticipant, 0, len(ch.participants))
+	for _, sub := range ch.participants {
+		subscribers = append(subscribers, sub)
+	}
+	ch.mu.RUnlock()
+	for _, sub := range subscribers {
+		sub.removeVideoSourceTracks(publisher.userID, source.key)
 	}
 }
 
@@ -644,12 +908,20 @@ func (sf *sfu) syncSubscriptions(subscriber *sfuParticipant) bool {
 	for _, pub := range publishers {
 		pub.mu.Lock()
 		track := pub.published
-		pub.mu.Unlock()
-		if track == nil {
-			continue
+		sources := make([]*videoSource, 0, len(pub.videoSources))
+		for _, source := range pub.videoSources {
+			sources = append(sources, source)
 		}
-		if subscriber.addSubscriberTrack(pub.userID, track.Codec().RTPCodecCapability) {
-			added = true
+		pub.mu.Unlock()
+		if track != nil {
+			if subscriber.addSubscriberTrack(pub.userID, track.Codec().RTPCodecCapability) {
+				added = true
+			}
+		}
+		for _, source := range sources {
+			if subscriber.addSubscriberVideoTrack(pub.userID, source) {
+				added = true
+			}
 		}
 	}
 	return added
@@ -676,7 +948,7 @@ func (sf *sfu) forwardRTP(publisher *sfuParticipant, packet *rtp.Packet) {
 			continue
 		}
 		sub.mu.Lock()
-		entry := sub.outTracks[publisher.userID]
+		entry := sub.outTracks[audioOutKey(publisher.userID)]
 		sub.mu.Unlock()
 		if entry == nil {
 			continue
@@ -684,6 +956,108 @@ func (sf *sfu) forwardRTP(publisher *sfuParticipant, packet *rtp.Packet) {
 		// WriteRTP rewrites SSRC and payload type per binding.
 		_ = entry.track.WriteRTP(packet)
 	}
+}
+
+// forwardVideo writes one selected simulcast layer to each subscriber. The
+// publisher's STREAM permission is re-checked per packet so a live revocation
+// stops video without waiting for a renegotiation.
+func (sf *sfu) forwardVideo(publisher *sfuParticipant, source *videoSource, layer *videoLayer, packet *rtp.Packet) {
+	if !publisher.streamAllowed.Load() {
+		return
+	}
+
+	ch := publisher.channel
+	ch.mu.RLock()
+	subscribers := make([]*sfuParticipant, 0, len(ch.participants))
+	for _, sub := range ch.participants {
+		if sub != publisher {
+			subscribers = append(subscribers, sub)
+		}
+	}
+	ch.mu.RUnlock()
+
+	for _, sub := range subscribers {
+		sub.mu.Lock()
+		entry := sub.outTracks[videoOutKey(publisher.userID, source.key)]
+		sub.mu.Unlock()
+		if entry == nil || entry.video == nil {
+			continue
+		}
+		entry.writeVideoPacket(layer.rid, packet)
+	}
+}
+
+// writeVideoPacket rewrites sequence numbers and timestamps so switching
+// layers stays contiguous for the subscriber, then writes under the same lock
+// so a layer switch cannot interleave an old-layer packet after a new one.
+// Incoming header extensions are not forwarded; the outgoing sender
+// interceptors add what the subscriber negotiated.
+func (entry *subscriberTrack) writeVideoPacket(layerRID string, packet *rtp.Packet) {
+	forward := entry.video
+	forward.mu.Lock()
+	defer forward.mu.Unlock()
+	out := rewriteVideoHeader(forward, layerRID, packet)
+	if out == nil {
+		return
+	}
+	// WriteRTP rewrites SSRC and payload type per binding.
+	_ = entry.track.WriteRTP(out)
+}
+
+// rewriteVideoHeader maps one source packet onto the subscriber's outgoing
+// sequence and timestamp timeline. The caller must hold forward.mu.
+func rewriteVideoHeader(forward *videoForward, layerRID string, packet *rtp.Packet) *rtp.Packet {
+	if forward.selectedRID != layerRID {
+		return nil
+	}
+
+	out := &rtp.Packet{
+		Header:      packet.Header.Clone(),
+		Payload:     packet.Payload,
+		PaddingSize: packet.PaddingSize,
+	}
+	out.Extension = false
+	out.Extensions = nil
+	out.CSRC = nil
+
+	if !forward.seqSet {
+		forward.seq = packet.SequenceNumber
+		forward.seqSet = true
+	} else {
+		forward.seq++
+	}
+	out.SequenceNumber = forward.seq
+
+	if !forward.tsSet {
+		forward.lastTS = packet.Timestamp
+		forward.tsSet = true
+		forward.lastIn = packet.Timestamp
+		forward.inSet = true
+		forward.layer = layerRID
+	} else if forward.layer != layerRID {
+		delta := forward.delta
+		if delta == 0 {
+			delta = 3000
+		}
+		next := forward.lastTS + delta
+		forward.tsOffset = int64(next) - int64(packet.Timestamp)
+		forward.lastTS = next
+		forward.lastIn = packet.Timestamp
+		forward.inSet = true
+		forward.layer = layerRID
+	} else {
+		if forward.inSet && packet.Timestamp > forward.lastIn {
+			forward.delta = packet.Timestamp - forward.lastIn
+		}
+		next := uint32(int64(packet.Timestamp) + forward.tsOffset) //nolint:gosec // RTP timestamps are 32-bit and wrap.
+		if next < forward.lastTS {
+			next = forward.lastTS
+		}
+		forward.lastTS = next
+		forward.lastIn = packet.Timestamp
+	}
+	out.Timestamp = forward.lastTS
+	return out
 }
 
 func (sf *sfu) markSpeaking(p *sfuParticipant) {
@@ -787,6 +1161,7 @@ func (p *sfuParticipant) applyFlags(flags participantFlags) {
 	p.serverMute.Store(flags.serverMute)
 	p.serverDeaf.Store(flags.serverDeaf)
 	p.speakAllowed.Store(flags.speakAllowed)
+	p.streamAllowed.Store(flags.streamAllowed)
 }
 
 // audible reports whether this participant's published audio may be forwarded
@@ -801,13 +1176,29 @@ func (p *sfuParticipant) currentSender() SignalSender {
 	return p.sender
 }
 
+func audioOutKey(publisherID string) string {
+	return "a:" + publisherID
+}
+
+func videoOutKey(publisherID, sourceKey string) string {
+	return "v:" + publisherID + ":" + sourceKey
+}
+
+func isPublisherOutKey(key, publisherID string) bool {
+	if key == audioOutKey(publisherID) {
+		return true
+	}
+	return strings.HasPrefix(key, "v:"+publisherID+":")
+}
+
 func (p *sfuParticipant) addSubscriberTrack(publisherID string, codec webrtc.RTPCodecCapability) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
 		return false
 	}
-	if _, ok := p.outTracks[publisherID]; ok {
+	key := audioOutKey(publisherID)
+	if _, ok := p.outTracks[key]; ok {
 		return false
 	}
 	track, err := webrtc.NewTrackLocalStaticRTP(codec, "audio-"+publisherID, "voice")
@@ -818,19 +1209,178 @@ func (p *sfuParticipant) addSubscriberTrack(publisherID string, codec webrtc.RTP
 	if err != nil {
 		return false
 	}
-	p.outTracks[publisherID] = &subscriberTrack{track: track, sender: sender}
+	p.outTracks[key] = &subscriberTrack{track: track, sender: sender}
 	return true
 }
 
-func (p *sfuParticipant) removeSubscriberTrack(publisherID string) {
+func (p *sfuParticipant) addSubscriberVideoTrack(publisherID string, source *videoSource) bool {
 	p.mu.Lock()
-	entry := p.outTracks[publisherID]
-	delete(p.outTracks, publisherID)
+	if p.closed {
+		p.mu.Unlock()
+		return false
+	}
+	key := videoOutKey(publisherID, source.key)
+	if _, ok := p.outTracks[key]; ok {
+		p.mu.Unlock()
+		return false
+	}
+	track, err := webrtc.NewTrackLocalStaticRTP(source.codec, "video-"+publisherID+"-"+source.key, "voice")
+	if err != nil {
+		p.mu.Unlock()
+		return false
+	}
+	sender, err := p.pc.AddTrack(track)
+	if err != nil {
+		p.mu.Unlock()
+		return false
+	}
+	entry := &subscriberTrack{
+		track:  track,
+		sender: sender,
+		video:  &videoForward{source: source},
+	}
+	p.outTracks[key] = entry
+	p.mu.Unlock()
+
+	p.sf.refreshVideoSelection(p, entry)
+	go p.sf.readVideoRTCP(p, entry)
+	return true
+}
+
+func (p *sfuParticipant) removePublisherTracks(publisherID string) {
+	p.mu.Lock()
+	removed := make([]*subscriberTrack, 0, len(p.outTracks))
+	for key, entry := range p.outTracks {
+		if isPublisherOutKey(key, publisherID) {
+			delete(p.outTracks, key)
+			removed = append(removed, entry)
+		}
+	}
 	pc := p.pc
 	p.mu.Unlock()
-	if entry != nil && pc != nil {
+	if len(removed) == 0 || pc == nil {
+		return
+	}
+	for _, entry := range removed {
 		_ = pc.RemoveTrack(entry.sender)
-		p.triggerNegotiation()
+	}
+	p.triggerNegotiation()
+}
+
+func (p *sfuParticipant) removeVideoSourceTracks(publisherID, sourceKey string) {
+	p.mu.Lock()
+	key := videoOutKey(publisherID, sourceKey)
+	entry := p.outTracks[key]
+	delete(p.outTracks, key)
+	pc := p.pc
+	p.mu.Unlock()
+	if entry == nil {
+		return
+	}
+	if pc != nil {
+		_ = pc.RemoveTrack(entry.sender)
+	}
+	p.triggerNegotiation()
+}
+
+func (sf *sfu) refreshVideoSelection(subscriber *sfuParticipant, entry *subscriberTrack) {
+	if entry == nil || entry.video == nil || entry.video.source == nil {
+		return
+	}
+	maxRank := videoMaxRank(subscriber.videoBudget.Load())
+	rid, layer := entry.video.source.bestLayer(maxRank)
+
+	entry.video.mu.Lock()
+	changed := entry.video.selectedRID != rid
+	entry.video.selectedRID = rid
+	entry.video.mu.Unlock()
+	if changed {
+		sf.requestKeyframe(entry.video.source, layer)
+	}
+}
+
+func videoMaxRank(budgetBPS int64) int {
+	switch {
+	case budgetBPS <= 0:
+		return 3
+	case budgetBPS < 350_000:
+		return 1
+	case budgetBPS < 1_000_000:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func (sf *sfu) setVideoBudget(subscriber *sfuParticipant, budgetBPS int64) {
+	subscriber.videoBudget.Store(budgetBPS)
+	subscriber.mu.Lock()
+	entries := make([]*subscriberTrack, 0, len(subscriber.outTracks))
+	for _, entry := range subscriber.outTracks {
+		if entry.video != nil {
+			entries = append(entries, entry)
+		}
+	}
+	subscriber.mu.Unlock()
+	for _, entry := range entries {
+		sf.refreshVideoSelection(subscriber, entry)
+	}
+}
+
+func (sf *sfu) requestKeyframe(source *videoSource, layer *videoLayer) {
+	if source == nil || layer == nil || layer.track == nil {
+		return
+	}
+	now := sf.now()
+	source.mu.Lock()
+	if !source.lastPLI.IsZero() && now.Sub(source.lastPLI) < time.Second {
+		source.mu.Unlock()
+		return
+	}
+	source.lastPLI = now
+	publisher := source.publisher
+	source.mu.Unlock()
+
+	publisher.mu.Lock()
+	pc := publisher.pc
+	closed := publisher.closed
+	publisher.mu.Unlock()
+	if pc == nil || closed {
+		return
+	}
+	_ = pc.WriteRTCP([]rtcp.Packet{
+		&rtcp.PictureLossIndication{MediaSSRC: uint32(layer.track.SSRC())},
+	})
+}
+
+func (sf *sfu) readVideoRTCP(subscriber *sfuParticipant, entry *subscriberTrack) {
+	for {
+		packets, _, err := entry.sender.ReadRTCP()
+		if err != nil {
+			return
+		}
+		for _, packet := range packets {
+			switch packet := packet.(type) {
+			case *rtcp.ReceiverEstimatedMaximumBitrate:
+				sf.setVideoBudget(subscriber, int64(packet.Bitrate))
+			case *rtcp.PictureLossIndication:
+				sf.requestForwardedKeyframe(entry)
+			case *rtcp.FullIntraRequest:
+				sf.requestForwardedKeyframe(entry)
+			}
+		}
+	}
+}
+
+func (sf *sfu) requestForwardedKeyframe(entry *subscriberTrack) {
+	if entry == nil || entry.video == nil || entry.video.source == nil {
+		return
+	}
+	entry.video.mu.Lock()
+	rid := entry.video.selectedRID
+	entry.video.mu.Unlock()
+	if layer := entry.video.source.layer(rid); layer != nil {
+		sf.requestKeyframe(entry.video.source, layer)
 	}
 }
 

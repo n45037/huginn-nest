@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -65,12 +66,15 @@ type headlessPeer struct {
 	family  string
 	channel string
 
-	pc      *webrtc.PeerConnection
-	mic     *webrtc.TrackLocalStaticRTP
-	sink    *signalSink
-	errors  chan Signal
-	gotRTP  chan *rtp.Packet
-	answers chan string
+	pc       *webrtc.PeerConnection
+	mic      *webrtc.TrackLocalStaticRTP
+	camera   map[string]*webrtc.TrackLocalStaticRTP
+	screen   map[string]*webrtc.TrackLocalStaticRTP
+	sink     *signalSink
+	errors   chan Signal
+	gotRTP   chan *rtp.Packet
+	gotVideo chan receivedVideo
+	answers  chan string
 
 	mu         sync.Mutex
 	remoteSet  bool
@@ -80,10 +84,26 @@ type headlessPeer struct {
 	offerSDP   string
 	seq        uint32
 	ts         uint32
+	ridExt     uint8
+	ridExtSet  bool
+	midExt     uint8
 
 	connected chan struct{}
 	closed    chan struct{}
 	closeOnce sync.Once
+}
+
+type videoOptions struct {
+	camera    bool
+	screen    bool
+	simulcast bool
+}
+
+type receivedVideo struct {
+	streamID string
+	trackID  string
+	rid      string
+	packet   *rtp.Packet
 }
 
 func newSFUTestEnv(t *testing.T) *testEnv {
@@ -94,6 +114,11 @@ func newSFUTestEnv(t *testing.T) *testEnv {
 }
 
 func newHeadlessPeer(t *testing.T, env *testEnv, userID, family, channelID string) *headlessPeer {
+	t.Helper()
+	return newHeadlessPeerWithVideo(t, env, userID, family, channelID, videoOptions{})
+}
+
+func newHeadlessPeerWithVideo(t *testing.T, env *testEnv, userID, family, channelID string, video videoOptions) *headlessPeer {
 	t.Helper()
 	ctx := context.Background()
 	session, _, err := env.service.Join(ctx, userID, false, family, channelID, JoinRequest{})
@@ -106,9 +131,12 @@ func newHeadlessPeer(t *testing.T, env *testEnv, userID, family, channelID strin
 		userID:    userID,
 		family:    family,
 		channel:   channelID,
+		camera:    make(map[string]*webrtc.TrackLocalStaticRTP),
+		screen:    make(map[string]*webrtc.TrackLocalStaticRTP),
 		sink:      newSignalSink(),
 		errors:    make(chan Signal, 64),
 		gotRTP:    make(chan *rtp.Packet, 256),
+		gotVideo:  make(chan receivedVideo, 512),
 		answers:   make(chan string, 8),
 		connected: make(chan struct{}, 4),
 		closed:    make(chan struct{}),
@@ -137,6 +165,12 @@ func newHeadlessPeer(t *testing.T, env *testEnv, userID, family, channelID strin
 	if _, err := pc.AddTrack(mic); err != nil {
 		t.Fatalf("client add track: %v", err)
 	}
+	if video.camera {
+		p.addCamera(video.simulcast)
+	}
+	if video.screen {
+		p.addScreen()
+	}
 
 	pc.OnICECandidate(func(candidate *webrtc.ICECandidate) {
 		p.mu.Lock()
@@ -162,6 +196,10 @@ func newHeadlessPeer(t *testing.T, env *testEnv, userID, family, channelID strin
 		}
 	})
 	pc.OnTrack(func(track *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		if track.Kind() == webrtc.RTPCodecTypeVideo {
+			go p.readVideoTrack(track)
+			return
+		}
 		go p.readTrack(track)
 	})
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
@@ -181,6 +219,51 @@ func newHeadlessPeer(t *testing.T, env *testEnv, userID, family, channelID strin
 	})
 	p.offer(false)
 	return p
+}
+
+func (p *headlessPeer) addCamera(simulcast bool) {
+	base, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+		MimeType:  webrtc.MimeTypeVP8,
+		ClockRate: 90000,
+	}, "camera-"+p.userID, "voice-camera", webrtc.WithRTPStreamID("q"))
+	if err != nil {
+		p.t.Fatalf("client camera track: %v", err)
+	}
+	sender, err := p.pc.AddTrack(base)
+	if err != nil {
+		p.t.Fatalf("client add camera: %v", err)
+	}
+	p.camera["q"] = base
+	if !simulcast {
+		return
+	}
+	for _, rid := range []string{"h", "f"} {
+		track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+			MimeType:  webrtc.MimeTypeVP8,
+			ClockRate: 90000,
+		}, "camera-"+p.userID, "voice-camera", webrtc.WithRTPStreamID(rid))
+		if err != nil {
+			p.t.Fatalf("client camera track %s: %v", rid, err)
+		}
+		if err := sender.AddEncoding(track); err != nil {
+			p.t.Fatalf("client add camera encoding %s: %v", rid, err)
+		}
+		p.camera[rid] = track
+	}
+}
+
+func (p *headlessPeer) addScreen() {
+	track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+		MimeType:  webrtc.MimeTypeVP8,
+		ClockRate: 90000,
+	}, "screen-"+p.userID, "voice-screen", webrtc.WithRTPStreamID("q"))
+	if err != nil {
+		p.t.Fatalf("client screen track: %v", err)
+	}
+	if _, err := p.pc.AddTrack(track); err != nil {
+		p.t.Fatalf("client add screen: %v", err)
+	}
+	p.screen["q"] = track
 }
 
 func (p *headlessPeer) loop(sessionID string) {
@@ -291,6 +374,101 @@ func (p *headlessPeer) readTrack(track *webrtc.TrackRemote) {
 		default:
 		}
 	}
+}
+
+func (p *headlessPeer) readVideoTrack(track *webrtc.TrackRemote) {
+	for {
+		packet, _, err := track.ReadRTP()
+		if err != nil {
+			return
+		}
+		select {
+		case p.gotVideo <- receivedVideo{
+			streamID: track.StreamID(),
+			trackID:  track.ID(),
+			rid:      track.RID(),
+			packet:   packet,
+		}:
+		default:
+		}
+	}
+}
+
+// writeVideo writes one RTP packet to every camera or screen layer. The first
+// payload byte identifies the source layer so tests can observe which layer was
+// forwarded.
+func (p *headlessPeer) writeVideo(target map[string]*webrtc.TrackLocalStaticRTP, packets int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	simulcast := len(target) > 1
+	for i := 0; i < packets; i++ {
+		p.seq++
+		p.ts += 3000
+		for rid, track := range target {
+			marker := byte(videoLayerRank(rid))
+			header := rtp.Header{
+				Version:        2,
+				PayloadType:    96,
+				SequenceNumber: uint16(p.seq),
+				Timestamp:      p.ts,
+				SSRC:           0x5678,
+			}
+			if simulcast {
+				if !p.ridExtSet {
+					p.ridExt = p.findExtension("sdes:rtp-stream-id")
+					p.midExt = p.findExtension("sdes:mid")
+					p.ridExtSet = true
+				}
+				if p.ridExt != 0 {
+					_ = header.SetExtension(p.ridExt, []byte(rid))
+				}
+				if p.midExt != 0 {
+					if mid := p.midFor(track); mid != "" {
+						_ = header.SetExtension(p.midExt, []byte(mid))
+					}
+				}
+			}
+			_ = track.WriteRTP(&rtp.Packet{
+				Header:  header,
+				Payload: []byte{marker, 0x10, byte(i)},
+			})
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func (p *headlessPeer) findExtension(match string) uint8 {
+	description := p.pc.LocalDescription()
+	if description == nil {
+		return 0
+	}
+	for _, line := range strings.Split(description.SDP, "\r\n") {
+		if !strings.HasPrefix(line, "a=extmap:") || !strings.Contains(line, match) {
+			continue
+		}
+		var id uint8
+		if _, err := fmt.Sscanf(line, "a=extmap:%d", &id); err == nil {
+			return id
+		}
+	}
+	return 0
+}
+
+func (p *headlessPeer) midFor(track *webrtc.TrackLocalStaticRTP) string {
+	for _, transceiver := range p.pc.GetTransceivers() {
+		sender := transceiver.Sender()
+		if sender == nil {
+			continue
+		}
+		sent := sender.Track()
+		if sent == nil {
+			continue
+		}
+		if sent.ID() == track.ID() && sent.StreamID() == track.StreamID() {
+			return transceiver.Mid()
+		}
+	}
+	return ""
 }
 
 func (p *headlessPeer) send(signal Signal) {
@@ -764,5 +942,180 @@ func TestClassifyOfferSDPVideo(t *testing.T) {
 				t.Fatalf("classifyOfferSDP = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func (p *headlessPeer) drainVideo() {
+	for {
+		select {
+		case <-p.gotVideo:
+		default:
+			return
+		}
+	}
+}
+
+func waitForVideoMarker(t *testing.T, sender *headlessPeer, target map[string]*webrtc.TrackLocalStaticRTP, receiver *headlessPeer, marker byte) receivedVideo {
+	t.Helper()
+	receiver.drainVideo()
+	deadline := time.Now().Add(sfuTestTimeout)
+	for time.Now().Before(deadline) {
+		sender.writeVideo(target, 4)
+		for {
+			select {
+			case video := <-receiver.gotVideo:
+				if len(video.packet.Payload) > 0 && video.packet.Payload[0] == marker {
+					return video
+				}
+			default:
+				goto next
+			}
+		}
+	next:
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s did not receive video marker %d from %s", receiver.userID, marker, sender.userID)
+	return receivedVideo{}
+}
+
+func TestSFUVideoCameraForwarding(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+
+	video := waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+	if video.packet.Timestamp == 0 {
+		t.Error("forwarded video timestamp is zero")
+	}
+}
+
+func TestSFUVideoScreenShareIsSeparateSource(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true, screen: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+
+	marker := byte(videoLayerRank("q"))
+	camera := waitForVideoMarker(t, alice, alice.camera, bob, marker)
+	screen := waitForVideoMarker(t, alice, alice.screen, bob, marker)
+	if camera.trackID == screen.trackID {
+		t.Fatalf("camera and screen used the same outgoing track %q", camera.trackID)
+	}
+}
+
+func TestSFUVideoSimulcastLayerSelection(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true, simulcast: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("f")))
+
+	env.service.sfu.mu.Lock()
+	bobParticipant := env.service.sfu.participants[testUserB]
+	env.service.sfu.mu.Unlock()
+	if bobParticipant == nil {
+		t.Fatal("bob has no SFU participant")
+	}
+	env.service.sfu.setVideoBudget(bobParticipant, 200_000)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	env.service.sfu.setVideoBudget(bobParticipant, 2_000_000)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("f")))
+}
+
+func TestSFUVideoLateSubscriberReceivesSource(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
+	alice.waitConnected(t)
+
+	// Publish before any subscriber exists so the source is created by the
+	// publisher's initial negotiation.
+	deadline := time.Now().Add(sfuTestTimeout)
+	for {
+		alice.writeVideo(alice.camera, 4)
+		env.service.sfu.mu.Lock()
+		participant := env.service.sfu.participants[testUserA]
+		sources := 0
+		if participant != nil {
+			participant.mu.Lock()
+			sources = len(participant.videoSources)
+			participant.mu.Unlock()
+		}
+		env.service.sfu.mu.Unlock()
+		if sources > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("publisher video source was not created")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+}
+
+func TestSFUVideoLeaveRemovesForwarding(t *testing.T) {
+	env := newSFUTestEnv(t)
+	ctx := context.Background()
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	if _, err := env.service.Leave(ctx, testUserA, false, testVoice1); err != nil {
+		t.Fatalf("leave: %v", err)
+	}
+	bob.drainVideo()
+	alice.writeVideo(alice.camera, 10)
+	select {
+	case video := <-bob.gotVideo:
+		t.Fatalf("bob received video after alice left: %+v", video)
+	case <-time.After(700 * time.Millisecond):
+	}
+}
+
+func TestRewriteVideoHeaderAcrossLayerSwitch(t *testing.T) {
+	forward := &videoForward{selectedRID: "f"}
+	packet := func(seq uint16, ts uint32) *rtp.Packet {
+		return &rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq, Timestamp: ts}}
+	}
+
+	out := rewriteVideoHeader(forward, "f", packet(100, 9000))
+	if out == nil || out.SequenceNumber != 100 || out.Timestamp != 9000 {
+		t.Fatalf("first packet = %+v", out)
+	}
+	// Two packets of the same video frame share a timestamp.
+	out = rewriteVideoHeader(forward, "f", packet(101, 9000))
+	if out.SequenceNumber != 101 || out.Timestamp != 9000 {
+		t.Fatalf("same-frame packet = %+v", out)
+	}
+	out = rewriteVideoHeader(forward, "f", packet(102, 12000))
+	if out.SequenceNumber != 102 || out.Timestamp != 12000 {
+		t.Fatalf("third packet = %+v", out)
+	}
+
+	// A different layer has an unrelated sequence and timestamp base.
+	if out := rewriteVideoHeader(forward, "q", packet(5000, 777000)); out != nil {
+		t.Fatalf("unselected layer was forwarded: %+v", out)
+	}
+	forward.selectedRID = "q"
+	out = rewriteVideoHeader(forward, "q", packet(5000, 777000))
+	if out.SequenceNumber != 103 {
+		t.Errorf("post-switch sequence = %d, want 103", out.SequenceNumber)
+	}
+	if out.Timestamp != 15000 {
+		t.Errorf("post-switch timestamp = %d, want 15000", out.Timestamp)
+	}
+	out = rewriteVideoHeader(forward, "q", packet(5001, 780000))
+	if out.SequenceNumber != 104 || out.Timestamp != 18000 {
+		t.Errorf("post-switch packet = %+v", out)
 	}
 }
