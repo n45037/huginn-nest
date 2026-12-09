@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N10 voice signaling and SFU complete
+Status: N11 video and screen share in progress
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -245,7 +245,7 @@ Video (N11):
 | N08 Attachments and reactions | complete | `plans/08-attachments-reactions.md` |
 | N09 Message retention and disk management | complete | `plans/09-retention.md` |
 | N10 Voice signaling and SFU | complete | `plans/10-voice.md` |
-| N11 Video and screen share | not started | `plans/11-video.md` (not materialized) |
+| N11 Video and screen share | in progress | `plans/11-video.md` |
 | N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |
 | N13 Hardening and release | not started | `plans/13-hardening-release.md` (not materialized) |
 
@@ -304,7 +304,9 @@ Create ADRs in `docs/adr/` for:
 - N07 roles and permissions is complete: the `@everyone` role, role CRUD, hierarchy, effective permission resolution, channel overwrites, channel visibility, gateway audience filtering, and operator role assignment. Kick/ban/timeout and `member.remove` are blocked by missing contract endpoints and are recorded gaps.
 - N08 attachments and reactions is complete: 25 MiB multipart uploads, authenticated downloads, message attachment IDs, reaction add/remove with counts, `reaction.*` events, and the async file-deletion/prune worker.
 - N09 message retention and disk management is complete: transactional message counting, owner-only runtime settings API, asynchronous oldest-first eviction with per-channel `messages.pruned` events, attachment-queue integration, and incremental-vacuum/WAL reclamation.
-- Git repository is initialized; N01–N09 are pushed to `origin/main`. CI run `48258836682` passed for N08; N09 CI has not reported yet.
+- N10 voice signaling and SFU is complete: in-memory voice sessions, the pinned REST surface, an embedded Pion v4 Opus SFU, gateway `VOICE_SIGNAL`, `voice.state`/`voice.speaking`, ICE/TURN configuration, and headless multi-peer tests.
+- N11 video and screen share is in progress: `plans/11-video.md` is materialized. The protocol has no subscription or per-track source metadata in v1, so layer selection is server-side and screen share is a second forwarded video m-line.
+- Git repository is initialized; N01–N10 are committed on `main`.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/09-retention.md` are complete.
-- Start at N10 (voice signaling and SFU): materialize `plans/10-voice.md` before coding.
+- `plans/01-foundation.md` through `plans/10-voice.md` are complete.
+- Start at N11 task 1: video configuration, codec policy, and feature flags.
