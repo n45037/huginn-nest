@@ -46,7 +46,13 @@ func runBackup(archivePath string) int {
 	if code != 0 {
 		return code
 	}
-	st, code := openCLIStore(cfg)
+	if _, err := os.Stat(cfg.DatabasePath()); err != nil {
+		fmt.Fprintf(os.Stderr, "nest backup: database not initialized at %s\n", cfg.DatabasePath())
+		return 1
+	}
+	// Backups must not apply migrations as a side effect; the running server
+	// owns schema changes.
+	st, code := openCLIStoreRaw(cfg)
 	if code != 0 {
 		return code
 	}
