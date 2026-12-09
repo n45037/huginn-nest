@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N11 video and screen share complete
+Status: N12 Lua runtime in progress
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -247,7 +247,7 @@ Video (N11):
 | N09 Message retention and disk management | complete | `plans/09-retention.md` |
 | N10 Voice signaling and SFU | complete | `plans/10-voice.md` |
 | N11 Video and screen share | complete | `plans/11-video.md` |
-| N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |
+| N12 Lua runtime | in progress | `plans/12-lua.md` |
 | N13 Hardening and release | not started | `plans/13-hardening-release.md` (not materialized) |
 
 Each chunk has 3–5 tasks and must fit in one session. See `AGENTS.md` for the stop rule.
