@@ -139,7 +139,7 @@ Updated: 2026-12-09 by OpenCode (N13 hardening and release)
   backup/restore/integrity smoke tests.
 - Commits: `6ca407c` chunk, `abde403` metrics/admin, `bfc7771`
   backup/restore/integrity, `f91a7c2` security headers, `2447af6` release
-  workflow, plus the final docs/verification commit.
+  workflow, `d0a466c` docs/hand-off, `161f3f4` backup migration fix.
 
 ### 2026-12-09 — N12 Lua runtime
 - Materialized `plans/12-lua.md`, recorded the missing Lua protocol surface, and
