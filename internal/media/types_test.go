@@ -145,6 +145,35 @@ func TestSignalErrorSelfMarshals(t *testing.T) {
 	}
 }
 
+func TestSignalCandidatePresence(t *testing.T) {
+	endJSON := `{"voice_session_id":"` + testSessionID + `","type":"ice","negotiation_id":"negotiation-1","candidate":null}`
+	var end Signal
+	if err := json.Unmarshal([]byte(endJSON), &end); err != nil {
+		t.Fatalf("unmarshal end of candidates: %v", err)
+	}
+	if err := ValidateSignal(end); err != nil {
+		t.Fatalf("explicit null candidate: %v", err)
+	}
+
+	absentJSON := `{"voice_session_id":"` + testSessionID + `","type":"ice","negotiation_id":"negotiation-1"}`
+	var absent Signal
+	if err := json.Unmarshal([]byte(absentJSON), &absent); err != nil {
+		t.Fatalf("unmarshal absent candidate: %v", err)
+	}
+	if err := ValidateSignal(absent); !errors.Is(err, ErrMalformedSignal) {
+		t.Fatalf("absent candidate error = %v", err)
+	}
+
+	offerJSON := `{"voice_session_id":"` + testSessionID + `","type":"offer","negotiation_id":"negotiation-1","sdp":"v=0\r\n","candidate":null}`
+	var offer Signal
+	if err := json.Unmarshal([]byte(offerJSON), &offer); err != nil {
+		t.Fatalf("unmarshal offer: %v", err)
+	}
+	if err := ValidateSignal(offer); !errors.Is(err, ErrMalformedSignal) {
+		t.Fatalf("offer with candidate error = %v", err)
+	}
+}
+
 func TestValidateChannelStateShape(t *testing.T) {
 	channelID := testVoice1
 	state := VoiceState{

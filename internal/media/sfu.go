@@ -245,7 +245,6 @@ func (sf *sfu) prepareParticipant(channelID, userID, sessionID string, sender Si
 	}
 	p.pc = pc
 	pc.OnICECandidate(p.onICECandidate)
-	pc.OnNegotiationNeeded(p.triggerNegotiation)
 	pc.OnTrack(func(track *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		go sf.acceptTrack(p, track)
 	})
@@ -459,8 +458,7 @@ func (sf *sfu) applyOffer(p *sfuParticipant, signal Signal) error {
 		SDP:            answer.SDP,
 	})
 
-	if firstAnswer {
-		sf.syncSubscriptions(p)
+	if firstAnswer && sf.syncSubscriptions(p) {
 		p.triggerNegotiation()
 	}
 	return nil
@@ -573,14 +571,15 @@ func (sf *sfu) propagateTrack(publisher *sfuParticipant, track *webrtc.TrackRemo
 	ch.mu.RUnlock()
 
 	for _, sub := range subscribers {
-		sub.addSubscriberTrack(publisher.userID, codec)
-		sub.triggerNegotiation()
+		if sub.addSubscriberTrack(publisher.userID, codec) {
+			sub.triggerNegotiation()
+		}
 	}
 }
 
 // syncSubscriptions attaches every published track in the channel to a newly
 // negotiated subscriber.
-func (sf *sfu) syncSubscriptions(subscriber *sfuParticipant) {
+func (sf *sfu) syncSubscriptions(subscriber *sfuParticipant) bool {
 	ch := subscriber.channel
 	ch.mu.RLock()
 	publishers := make([]*sfuParticipant, 0, len(ch.participants))
@@ -591,6 +590,7 @@ func (sf *sfu) syncSubscriptions(subscriber *sfuParticipant) {
 	}
 	ch.mu.RUnlock()
 
+	added := false
 	for _, pub := range publishers {
 		pub.mu.Lock()
 		track := pub.published
@@ -598,8 +598,11 @@ func (sf *sfu) syncSubscriptions(subscriber *sfuParticipant) {
 		if track == nil {
 			continue
 		}
-		subscriber.addSubscriberTrack(pub.userID, track.Codec().RTPCodecCapability)
+		if subscriber.addSubscriberTrack(pub.userID, track.Codec().RTPCodecCapability) {
+			added = true
+		}
 	}
+	return added
 }
 
 func (sf *sfu) forwardRTP(publisher *sfuParticipant, packet *rtp.Packet) {
@@ -748,24 +751,25 @@ func (p *sfuParticipant) currentSender() SignalSender {
 	return p.sender
 }
 
-func (p *sfuParticipant) addSubscriberTrack(publisherID string, codec webrtc.RTPCodecCapability) {
+func (p *sfuParticipant) addSubscriberTrack(publisherID string, codec webrtc.RTPCodecCapability) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
-		return
+		return false
 	}
 	if _, ok := p.outTracks[publisherID]; ok {
-		return
+		return false
 	}
 	track, err := webrtc.NewTrackLocalStaticRTP(codec, "audio-"+publisherID, "voice")
 	if err != nil {
-		return
+		return false
 	}
 	sender, err := p.pc.AddTrack(track)
 	if err != nil {
-		return
+		return false
 	}
 	p.outTracks[publisherID] = &subscriberTrack{track: track, sender: sender}
+	return true
 }
 
 func (p *sfuParticipant) removeSubscriberTrack(publisherID string) {
@@ -776,6 +780,7 @@ func (p *sfuParticipant) removeSubscriberTrack(publisherID string) {
 	p.mu.Unlock()
 	if entry != nil && pc != nil {
 		_ = pc.RemoveTrack(entry.sender)
+		p.triggerNegotiation()
 	}
 }
 

@@ -183,6 +183,40 @@ type Signal struct {
 	Code           string          `json:"code,omitempty"`
 	Message        string          `json:"message,omitempty"`
 	Fatal          *bool           `json:"fatal,omitempty"`
+
+	// candidateSet records that the JSON frame carried a candidate property,
+	// including an explicit null. Pointer decoding alone cannot distinguish
+	// "absent" from null.
+	candidateSet bool
+}
+
+// UnmarshalJSON distinguishes an absent candidate field from an explicit null.
+func (s *Signal) UnmarshalJSON(data []byte) error {
+	type signalAlias Signal
+	var decoded struct {
+		*signalAlias
+		Candidate json.RawMessage `json:"candidate"`
+	}
+	decoded.signalAlias = (*signalAlias)(s)
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if len(decoded.Candidate) == 0 {
+		s.candidateSet = false
+		s.Candidate = nil
+		return nil
+	}
+	s.candidateSet = true
+	if string(decoded.Candidate) == "null" {
+		s.Candidate = nil
+		return nil
+	}
+	var candidate Candidate
+	if err := json.Unmarshal(decoded.Candidate, &candidate); err != nil {
+		return err
+	}
+	s.Candidate = &CandidateValue{Value: &candidate}
+	return nil
 }
 
 // Speaking is the voice.speaking dispatch payload. It is advisory; the roster
@@ -241,28 +275,30 @@ func ValidateSignal(signal Signal) error {
 		if len(signal.SDP) < 1 || len(signal.SDP) > 262144 {
 			return fmt.Errorf("%w: invalid sdp size", ErrMalformedSignal)
 		}
-		if signal.Candidate != nil || signal.Code != "" || signal.Message != "" || signal.Fatal != nil {
+		if signal.Candidate != nil || signal.candidateSet || signal.Code != "" || signal.Message != "" || signal.Fatal != nil {
 			return fmt.Errorf("%w: offer and answer carry only sdp", ErrMalformedSignal)
 		}
 	case SignalICE:
 		if !negotiationPattern.MatchString(signal.NegotiationID) {
 			return fmt.Errorf("%w: invalid negotiation_id", ErrMalformedSignal)
 		}
-		if signal.Candidate == nil {
+		if signal.Candidate == nil && !signal.candidateSet {
 			return fmt.Errorf("%w: ice requires candidate", ErrMalformedSignal)
 		}
 		if signal.SDP != "" || signal.Code != "" || signal.Message != "" || signal.Fatal != nil {
 			return fmt.Errorf("%w: ice carries only candidate", ErrMalformedSignal)
 		}
-		if candidate := signal.Candidate.Value; candidate != nil {
-			if len(candidate.Candidate) < 1 || len(candidate.Candidate) > 2048 {
-				return fmt.Errorf("%w: invalid candidate size", ErrMalformedSignal)
-			}
-			if candidate.SDPMid != nil && len(*candidate.SDPMid) > 64 {
-				return fmt.Errorf("%w: invalid sdp_mid size", ErrMalformedSignal)
-			}
-			if candidate.UsernameFragment != nil && len(*candidate.UsernameFragment) > 256 {
-				return fmt.Errorf("%w: invalid username_fragment size", ErrMalformedSignal)
+		if signal.Candidate != nil {
+			if candidate := signal.Candidate.Value; candidate != nil {
+				if len(candidate.Candidate) < 1 || len(candidate.Candidate) > 2048 {
+					return fmt.Errorf("%w: invalid candidate size", ErrMalformedSignal)
+				}
+				if candidate.SDPMid != nil && len(*candidate.SDPMid) > 64 {
+					return fmt.Errorf("%w: invalid sdp_mid size", ErrMalformedSignal)
+				}
+				if candidate.UsernameFragment != nil && len(*candidate.UsernameFragment) > 256 {
+					return fmt.Errorf("%w: invalid username_fragment size", ErrMalformedSignal)
+				}
 			}
 		}
 	case SignalError:
