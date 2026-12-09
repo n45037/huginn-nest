@@ -18,7 +18,7 @@ Read first: `docs/PLAN.md` §10 and §14, `docs/security.md`,
   - `[admin]` TOML/env config with validation; no admin routes on the public
     listener.
   - Runtime wiring and shutdown.
-- [ ] Task 2 — backup, restore, and integrity
+- [x] Task 2 — backup, restore, and integrity
   - `internal/backup`: consistent SQLite `VACUUM INTO` snapshot plus attachments
     and a manifest in a 0600 tar.gz; verified, traversal-safe extraction.
   - `nest backup <archive>`, `nest restore <archive> --into <dir>`,

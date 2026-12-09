@@ -91,11 +91,21 @@ func run(args []string) int {
 		return memberCommand(args)
 	case "lua":
 		return luaCommand(args)
+	case "backup":
+		if len(args) != 1 {
+			fmt.Fprintln(os.Stderr, "nest backup: exactly one archive path is required")
+			return 2
+		}
+		return runBackup(args[0])
+	case "restore":
+		return runRestore(args)
+	case "db":
+		return dbCommand(args)
 	case "help", "-h", "--help":
 		printUsage(os.Stdout)
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, member, version)\n", command)
+		fmt.Fprintf(os.Stderr, "nest: unknown command %q (supported: serve, invite, member, lua, backup, restore, db, version)\n", command)
 		return 2
 	}
 }
@@ -106,6 +116,9 @@ func printUsage(out *os.File) {
   nest invite <command>     manage invites (create, list, revoke)
   nest member <command>     manage member roles (roles, role add/remove)
   nest lua <command>        manage scripts (add, list, enable, disable, logs, remove)
+  nest backup <archive>     write a secret archive of the database, keys, and attachments
+  nest restore <archive>    restore into an empty data directory (--into <dir>)
+  nest db <status|integrity> inspect migrations or run SQLite integrity checks
   nest version              print the build version`)
 }
 

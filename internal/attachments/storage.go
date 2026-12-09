@@ -50,6 +50,11 @@ var (
 
 var storageKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
+// IsValidStorageKey reports whether key is a canonical opaque attachment key.
+func IsValidStorageKey(key string) bool {
+	return storageKeyPattern.MatchString(key)
+}
+
 // Storage owns the attachment directory. Keys never include client data.
 type Storage struct {
 	root string
