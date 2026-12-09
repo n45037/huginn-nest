@@ -74,7 +74,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
 
 ## Tasks (5)
 
-- [ ] **Task 1 — Voice state model, service, and REST semantics.**
+- [x] **Task 1 — Voice state model, service, and REST semantics.**
   - `internal/media`: pinned request/response types (`VoiceState`, `Roster`,
     `Session`, `MediaPolicy`, `ICEServer`, join/update/moderation requests),
     validation, in-memory session/channel/roster state, join/rejoin/move/leave,
