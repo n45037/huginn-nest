@@ -304,7 +304,7 @@ Create ADRs in `docs/adr/` for:
 - N07 roles and permissions is complete: the `@everyone` role, role CRUD, hierarchy, effective permission resolution, channel overwrites, channel visibility, gateway audience filtering, and operator role assignment. Kick/ban/timeout and `member.remove` are blocked by missing contract endpoints and are recorded gaps.
 - N08 attachments and reactions is complete: 25 MiB multipart uploads, authenticated downloads, message attachment IDs, reaction add/remove with counts, `reaction.*` events, and the async file-deletion/prune worker.
 - N09 message retention and disk management is complete: transactional message counting, owner-only runtime settings API, asynchronous oldest-first eviction with per-channel `messages.pruned` events, attachment-queue integration, and incremental-vacuum/WAL reclamation.
-- Git repository is initialized; N08 is pushed to `origin/main` (CI run `48258836682` passed). N09 is committed locally on `main` and is pending push at the end of the session.
+- Git repository is initialized; N01–N09 are pushed to `origin/main`. CI run `48258836682` passed for N08; N09 CI has not reported yet.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
 - `plans/01-foundation.md` through `plans/09-retention.md` are complete.
 - Start at N10 (voice signaling and SFU): materialize `plans/10-voice.md` before coding.

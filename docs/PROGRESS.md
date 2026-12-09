@@ -16,8 +16,8 @@ Updated: 2026-12-09 by OpenCode (N09 message retention and disk management)
   spec-check` passes against `1.0.0-rc.1` (99 golden, 94 invalid, 93 schemas,
   manifest verified). `git diff --check` is clean. The Docker image builds and a
   container starts healthy with migration `0008_retention`, startup
-  reconciliation, and `401` on unauthenticated retention access. N09 has not
-  been pushed or run through CI yet.
+  reconciliation, and `401` on unauthenticated retention access. N09 is pushed
+  to `origin/main`; CI has not reported yet.
 - **What works:**
   - All N01–N08 behavior remains.
   - Migration `0008_retention`:
@@ -200,7 +200,7 @@ Updated: 2026-12-09 by OpenCode (N09 message retention and disk management)
 
 | Item | State |
 |---|---|
-| Git repository | initialized; N08 pushed to `origin/main`; N09 committed locally, pending push |
+| Git repository | initialized; N01–N09 pushed to `origin/main` |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
 | SQLite schema | `0001_init` … `0008_retention` |
@@ -222,7 +222,7 @@ Updated: 2026-12-09 by OpenCode (N09 message retention and disk management)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check); N09 image built and started |
-| CI | workflow present; N08 run `48258836682` passed; N09 not pushed yet |
+| CI | workflow present; N08 run `48258836682` passed; N09 pushed, CI result pending |
 | Completed chunks | N01–N09 |
 | Next chunk file | `plans/10-voice.md` not materialized |
 
@@ -250,8 +250,8 @@ Updated: 2026-12-09 by OpenCode (N09 message retention and disk management)
   drain, events, disabled mode, attachment cleanup, restart persistence, and
   post-restart eviction.
 - Commits: `8a71310` retention schema/store, `768dc98` settings/worker,
-  `26889d8` HTTP/runtime wiring, `2f7f18f` batch-clamp fix, plus this
-  docs/hand-off commit.
+  `26889d8` HTTP/runtime wiring, `2f7f18f` batch-clamp fix, `62f4a3c`
+  docs/hand-off.
 
 ### 2026-12-09 — N08 attachments and reactions
 - Added migration `0007_attachments_reactions` with attachments, reactions, and the pending file-deletion queue.
