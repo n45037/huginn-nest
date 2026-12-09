@@ -32,7 +32,7 @@ Recorded gaps are repeated in `docs/PROGRESS.md`.
     revision bump/read, owner lookup.
   - `[lua]` config (`enabled`, `timeout_ms`, `memory_mb`) and validation.
   - `internal/lua` types: capabilities, hooks, scripts, event shapes, limits.
-- [ ] Task 2 — sandbox worker and process runner
+- [x] Task 2 — sandbox worker and process runner
   - Child-process sandbox (`nest lua-worker` / test re-exec) with only `base`,
     `table`, `string`, `math`; dangerous base functions removed.
   - Wall-clock timeout, RSS/heap watchdog with a hard child exit, bounded output

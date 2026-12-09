@@ -37,6 +37,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/gateway"
 	nesthttp "github.com/huginn/huginn-nest/internal/http"
 	"github.com/huginn/huginn-nest/internal/logging"
+	"github.com/huginn/huginn-nest/internal/lua"
 	"github.com/huginn/huginn-nest/internal/media"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
@@ -51,6 +52,15 @@ func main() {
 }
 
 func run(args []string) int {
+	// The Lua sandbox re-executes this binary with a minimal environment. Check
+	// the worker mode before config or database initialization.
+	if os.Getenv(lua.WorkerEnv) == "1" {
+		return lua.RunWorker(os.Stdin, os.Stdout)
+	}
+	if len(args) > 0 && args[0] == "lua-worker" {
+		return lua.RunWorker(os.Stdin, os.Stdout)
+	}
+
 	command := "serve"
 	if len(args) > 0 {
 		command = args[0]
