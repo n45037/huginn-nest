@@ -58,8 +58,9 @@ Updated: 2026-12-09 by OpenCode (N14 integration feedback)
   - The flock page is available only when `[admin]` is enabled. If the admin
     token is empty, the listener is loopback-only by config validation; do not
     bind it beyond loopback without a token.
-  - No live end-to-end run against a real `huginn-flock` was performed in this
-    session. The unit tests use an in-process fake flock.
+  - A live end-to-end run against the real `huginn-flock` RC.2 build passed:
+    register → public search/detail → update → delete → `404`. The disposable
+    nest and flock used loopback HTTP in development mode.
   - `channel.delete` is published before the delete so the audience check can
     still resolve; a failed delete after publication leaves clients to refetch.
   - No release tag or GitHub release was cut from this machine.
@@ -108,8 +109,8 @@ Updated: 2026-12-09 by OpenCode (N14 integration feedback)
     `huginn-flock` to vendor `1.0.0-rc.2` and pass the contract check.
   - The reference client needs room/channel management, typing sends, profile
     editing, and room/channel event application against this build.
-  - A live flock registration smoke test should be run once a real flock is
-    available.
+  - Repeat the live registration smoke against the production HTTPS URLs
+    before announcing a public listing.
 
 ## Current state
 
