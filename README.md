@@ -3,21 +3,21 @@
 A self-hosted Huginn nest: a single-binary, Discord-like community server
 written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
-voice, and (later) video and Lua scripting.
+voice, video, and (later) Lua scripting.
 
-**Status:** N10 voice signaling and SFU complete. The binary serves health,
+**Status:** N11 video and screen share complete. The binary serves health,
 readiness, nest info, the well-known document, the v1 auth flow, invite-only
 registration, room/channel CRUD, member list/lookup/nickname, role CRUD, channel
 messages, attachment upload/download, reactions, owner-only retention settings,
 voice roster/join/update/leave/moderation, and the WebSocket gateway at
 `/gateway/v1` with heartbeats, resume, presence, member/role/reaction/prune/
-voice dispatches, channel-audience filtering, and `VOICE_SIGNAL`. Voice media
-is Opus RTP through an embedded Pion v4 SFU with ICE/TURN configuration.
+voice dispatches, channel-audience filtering, and `VOICE_SIGNAL`. Voice and video
+media are Opus/VP8/VP9 RTP through an embedded Pion v4 SFU with ICE/TURN
+configuration, simulcast layer selection, and screen-share forwarding.
 SQLite, the nest identity and auth signing keys, default community bootstrap,
 Docker packaging, and CI work. The vendored protocol snapshot is pinned at
-`1.0.0-rc.1`. Video/screen share is N11. Kick/ban/timeout endpoints and role
-assignment over HTTP are not in the pinned contract; role assignment is an
-operator command.
+`1.0.0-rc.1`. Kick/ban/timeout endpoints and role assignment over HTTP are not in
+the pinned contract; role assignment is an operator command.
 
 ## Quick start
 
@@ -127,7 +127,7 @@ internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence, events
 internal/invite/    Invite code generation and hashing
 internal/attachments/ Opaque file storage, upload validation, cleanup worker
 internal/retention/ Retention settings service and async eviction worker
-internal/media/     Voice sessions, Pion v4 SFU, RTP forwarding, VOICE_SIGNAL
+internal/media/     Voice/video sessions, Pion v4 SFU, RTP forwarding, VOICE_SIGNAL
 internal/permissions/ v1 permission bits, effective resolver, hierarchy, overwrites
 internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
@@ -137,7 +137,7 @@ internal/logging/   slog setup
 internal/version/   Spec, API, gateway, and build versions
 migrations/         embedded forward-only SQL
 spec/               vendored huginn-protocol snapshot
-docs/               plan, progress, architecture, security, voice, auth, members, roles, attachments, deployment, ADRs
+docs/               plan, progress, architecture, security, voice, video, auth, members, roles, attachments, deployment, ADRs
 plans/              one chunk per session
 ```
 
@@ -161,6 +161,7 @@ lifecycle, `docs/messages.md` for messaging, `docs/members.md` for invites and
 members, `docs/roles.md` for roles and permissions, `docs/attachments.md` for
 files and reactions, `docs/retention.md` for message eviction and disk
 reclamation, `docs/voice.md` for voice sessions, ICE/TURN, and media ports,
+`docs/video.md` for video codecs, simulcast, screen share, and layer selection,
 `docs/security.md` for the full model, and `docs/deployment.md` for backups,
 upgrades, and TLS.
 

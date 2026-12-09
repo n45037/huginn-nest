@@ -27,11 +27,11 @@ go run ./cmd/nest serve
 The binary creates `./data` with mode 0700 and the database, WAL, SHM, and nest
 key with mode 0600.
 
-## Voice media ports
+## Voice and video media ports
 
-Voice is enabled by default. v1 uses WebRTC UDP (with ICE-TCP fallback) between
-clients and the embedded SFU, so the container and firewall must expose the
-configured UDP range in addition to HTTP:
+Voice and video are enabled by default. v1 uses WebRTC UDP (with ICE-TCP
+fallback) between clients and the embedded SFU, so the container and firewall
+must expose the configured UDP range in addition to HTTP:
 
 ```dotenv
 HUGINN_MEDIA_UDP_PORT_MIN=50000
@@ -48,9 +48,23 @@ HUGINN_MEDIA_PUBLIC_IP=203.0.113.7
 external address so host candidates are reachable. For clients beyond a
 symmetric NAT, run coturn with `use-auth-secret` and set `turn_urls`,
 `turn_secret`, and optionally `turn_credential_ttl`; the nest generates
-per-session credentials and never logs them. See `docs/voice.md`.
+per-session credentials and never logs them. See `docs/voice.md` and
+`docs/video.md`.
 
-Disable voice on a nest that cannot expose UDP:
+Video adds bandwidth but no new ports. Size the UDP range for the expected
+participant count and account for one selected simulcast layer per subscriber
+per source. Disable video while keeping voice:
+
+```toml
+[media]
+enabled = true
+video_enabled = false
+```
+
+This leaves `features.video` false and `media.video_codecs` empty; the SFU
+remains audio-only.
+
+Disable voice and video on a nest that cannot expose UDP:
 
 ```toml
 [media]

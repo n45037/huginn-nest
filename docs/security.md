@@ -73,7 +73,7 @@ protecting a fully compromised host.
   implemented because the pinned contract does not define them. `banned_until`
   remains enforced by authentication for out-of-band bans.
 
-## Voice and media (N10)
+## Voice and media (N10/N11)
 
 - `VOICE_SIGNAL` is accepted only after `IDENTIFY` and only when the connection
   advertised `media.v1`. A missing capability or a malformed frame closes
@@ -95,19 +95,28 @@ protecting a fully compromised host.
 - Media is DTLS-SRTP between each client and the SFU. Plain RTP, a missing
   fingerprint, or a changed certificate is rejected by the client's stack. The
   operator's nest can see media by design; this is not end-to-end encryption.
-- Joins require `VIEW_CHANNEL` and `CONNECT`; `SPEAK` gates publishing and
-  `STREAM` gates the video/stream flags. Server mute/deafen require
-  `MUTE_MEMBERS`/`DEAFEN_MEMBERS` plus the role hierarchy.
+- Joins require `VIEW_CHANNEL` and `CONNECT`; `SPEAK` gates publishing audio and
+  `STREAM` gates video, screen share, and the `self_video`/`self_stream` flags.
+  Server mute/deafen require `MUTE_MEMBERS`/`DEAFEN_MEMBERS` plus the role
+  hierarchy.
+- Video is forwarded only for a publisher whose live `STREAM` bit is set. The
+  check runs at packet time, so losing `STREAM` stops video without waiting for
+  a renegotiation. A video m-line from a member without `STREAM` is drained and
+  never attached to subscribers, so the failure does not break their audio.
+- Layer selection and REMB handling are server-side. Keyframe requests are
+  rate-limited per source so a subscriber cannot amplify PLI traffic. Incoming
+  video header extensions are dropped rather than trusted; the sender path adds
+  the extension negotiated with that subscriber.
 - Sessions are in memory and bound to the refresh-token family. The wire
   contract cannot name a single gateway connection, so any connection in the
   family closing ends the session; this limitation is documented rather than
   hidden.
-- Voice endpoints and `VOICE_SIGNAL` are gated by the `media`/`voice` feature
-  flags. Disabled nests return `503 voice_unavailable` on join and close
-  signaling with `4000`.
+- Voice and video endpoints and `VOICE_SIGNAL` are gated by the
+  `media`/`voice`/`video` feature flags. Disabled nests return
+  `503 voice_unavailable` on join and close signaling with `4000`.
 - Expose only the HTTP port and the configured UDP media range. Do not proxy
-  media through the reverse proxy. See `docs/voice.md` for firewall, Docker,
-  and coturn examples.
+  media through the reverse proxy. See `docs/voice.md` and `docs/video.md` for
+  firewall, Docker, codec, bandwidth, and coturn examples.
 
 ## Database and files
 

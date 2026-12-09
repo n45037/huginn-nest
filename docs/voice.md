@@ -218,7 +218,7 @@ reverse proxy; only HTTP and the WebSocket gateway belong there.
 - `VIEW_CHANNEL`: see the channel, roster, and voice events.
 - `CONNECT`: join a voice or video channel.
 - `SPEAK`: publish microphone audio.
-- `STREAM`: set `self_video`/`self_stream`; video forwarding arrives in N11.
+- `STREAM`: publish video or screen tracks and set `self_video`/`self_stream`.
 - `MUTE_MEMBERS`: server-mute another participant.
 - `DEAFEN_MEMBERS`: server-deafen another participant.
 
@@ -228,10 +228,10 @@ voice channel.
 
 The nest re-checks live sessions every `reconcile_interval`. Losing
 `VIEW_CHANNEL` or `CONNECT` ends the session; losing `SPEAK` stops audio
-forwarding but keeps the member as listen-only; losing `STREAM` clears the
-video/stream flags. Existing server mute/deafen flags survive losing
-`MUTE_MEMBERS`/`DEAFEN_MEMBERS`; a moderator with the remaining bit can clear
-them.
+forwarding but keeps the member as listen-only; losing `STREAM` stops video and
+screen forwarding at the next packet and clears the video/stream flags. Existing
+server mute/deafen flags survive losing `MUTE_MEMBERS`/`DEAFEN_MEMBERS`; a
+moderator with the remaining bit can clear them.
 
 ## Failure handling
 
@@ -261,7 +261,9 @@ again. Clients should leave explicitly before closing the gateway.
   session to end when either closes.
 - Voice sessions are in memory. A restart ends every session and emits no
   persisted history; clients rejoin.
-- Video, screen share, and simulcast are not implemented in N10.
+- Video, screen share, simulcast forwarding, and per-subscriber layer selection
+  are described in `docs/video.md`. v1 has no subscription message or per-track
+  source metadata; selection is server-side.
 - SFU metrics do not exist yet; the contract's metric names remain a gap for
   N13. Lifecycle and forwarding failures are logged without SDP, ICE, TURN
   credentials, or addresses.

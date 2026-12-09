@@ -18,7 +18,7 @@ nest binary (Fiber)
   |-- middleware: request ID/spec version, request log, recover, auth rate limits
   |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05),
   |   members/invites (N06), roles/permissions (N07), attachments/reactions (N08),
-  |   retention settings (N09), voice (N10)
+  |   retention settings (N09), voice and video (N10/N11)
   |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
   |-- permissions resolver: roles, hierarchy, overwrites (N07)
@@ -26,7 +26,7 @@ nest binary (Fiber)
   |-- retention worker (N09)
   |-- attachment cleanup worker (N08/N09)
   |-- media service: in-memory voice sessions, permissions reconcile worker,
-  |   and an embedded Pion v4 SFU (N10)
+  |   and an embedded Pion v4 SFU for Opus, VP8, and VP9 (N10/N11)
   |-- Lua sandbox (N12)
    |
    v
@@ -85,12 +85,14 @@ data/attachments/ (opaque attachment files)
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown. Eviction only deletes rows and queues file keys; reclamation runs
   `incremental_vacuum` and a WAL checkpoint in the worker.
-- Voice sessions are in memory and bound to the refresh-token family of the
-  gateway connection. The media service publishes `voice.state` and
+- Voice and video sessions are in memory and bound to the refresh-token family of
+  the gateway connection. The media service publishes `voice.state` and
   `voice.speaking` through the gateway hub; media never imports Fiber.
-- One PeerConnection exists per participant per voice channel. The SFU stays
-  behind the `internal/media` package boundary so it can be split into another
-  process later.
+- One PeerConnection exists per participant per voice channel. The SFU forwards
+  Opus audio and one selected VP8/VP9 simulcast layer per subscriber, plus
+  separate camera and screen-share sources, without transcoding. It stays behind
+  the `internal/media` package boundary so it can be split into another process
+  later.
 - The media reconciler is a separate goroutine with explicit shutdown. It
   re-resolves permissions and channel existence because the nest has no
   permission-change hook.
@@ -176,9 +178,10 @@ N09 adds:
 - Retention status reuses `nest_stats.last_eviction_at` and
   `last_reconcile_at`; the HTTP field for the latter is `last_reconciled_at`.
 
-N10 adds no tables. Voice sessions and their PeerConnections are in memory: a
-restart ends every session, which the protocol permits. The roster, ICE policy,
-and channel capacity are rebuilt from the in-memory service on each request.
+N10 and N11 add no tables. Voice/video sessions and their PeerConnections are in
+memory: a restart ends every session, which the protocol permits. The roster,
+ICE policy, video codec policy, selected simulcast layers, and channel capacity
+are rebuilt from the in-memory service on each request.
 
 Later migrations add bans, read states, the general audit read surface, and
 settings beyond retention.

@@ -1,6 +1,6 @@
 # N11 — Video and screen share
 
-Status: in progress
+Status: complete
 Goal: turn the N10 video state carriers into a real video path: advertise VP8/VP9
 when video is enabled, accept camera and screen-share tracks from members holding
 `STREAM`, forward one simulcast layer per subscriber, choose layers server-side
@@ -123,7 +123,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     regain; state flag clearing; mute/deafen independence; shutdown/leave
     cleanup; race detector.
 
-- [ ] **Task 5 — Headless multi-peer verification, docs, and hand-off.**
+- [x] **Task 5 — Headless multi-peer verification, docs, and hand-off.**
   - Add a multi-peer video test with three participants, one publisher using
     simulcast, one camera-only publisher, and two subscribers; assert layer
     selection, screen-share separation, and permission revocation.

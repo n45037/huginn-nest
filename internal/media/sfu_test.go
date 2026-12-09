@@ -1392,3 +1392,60 @@ func TestSFUVideoShutdownCleansSFU(t *testing.T) {
 		t.Fatalf("after shutdown participants=%d channels=%d, want 0/0", participants, channels)
 	}
 }
+
+func waitForPublisherVideoMarker(t *testing.T, sender *headlessPeer, target map[string]*webrtc.TrackLocalStaticRTP, receiver *headlessPeer, publisherID string, marker byte) receivedVideo {
+	t.Helper()
+	deadline := time.Now().Add(sfuTestTimeout)
+	for time.Now().Before(deadline) {
+		sender.writeVideo(target, 3)
+		for {
+			select {
+			case video := <-receiver.gotVideo:
+				if !strings.Contains(video.trackID, publisherID) {
+					continue
+				}
+				if len(video.packet.Payload) > 0 && video.packet.Payload[0] == marker {
+					return video
+				}
+			default:
+				goto next
+			}
+		}
+	next:
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s did not receive marker %d for publisher %s", receiver.userID, marker, publisherID)
+	return receivedVideo{}
+}
+
+func TestSFUVideoMultiPeerMixedPublishers(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true, simulcast: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeerWithVideo(t, env, testUserB, testFamily1, testVoice1, videoOptions{camera: true})
+	bob.waitConnected(t)
+	carol := newHeadlessPeer(t, env, testUserC, testFamily1, testVoice1)
+	carol.waitConnected(t)
+	dave := newHeadlessPeerWithVideo(t, env, "usr_01ARZ3NDEKTSV4RRFFQ69G5FAY", testFamily1, testVoice1, videoOptions{})
+	dave.waitConnected(t)
+
+	carol.drainVideo()
+	dave.drainVideo()
+	waitForPublisherVideoMarker(t, alice, alice.camera, carol, testUserA, byte(videoLayerRank("f")))
+	waitForPublisherVideoMarker(t, bob, bob.camera, carol, testUserB, byte(videoLayerRank("q")))
+	waitForPublisherVideoMarker(t, alice, alice.camera, dave, testUserA, byte(videoLayerRank("f")))
+	waitForPublisherVideoMarker(t, bob, bob.camera, dave, testUserB, byte(videoLayerRank("q")))
+
+	env.service.sfu.mu.Lock()
+	carolParticipant := env.service.sfu.participants[testUserC]
+	env.service.sfu.mu.Unlock()
+	if carolParticipant == nil {
+		t.Fatal("carol has no SFU participant")
+	}
+	env.service.sfu.setVideoBudget(carolParticipant, 200_000)
+
+	waitForPublisherVideoMarker(t, alice, alice.camera, carol, testUserA, byte(videoLayerRank("q")))
+	waitForPublisherVideoMarker(t, alice, alice.camera, dave, testUserA, byte(videoLayerRank("f")))
+	waitForPublisherVideoMarker(t, bob, bob.camera, carol, testUserB, byte(videoLayerRank("q")))
+	waitForPublisherVideoMarker(t, bob, bob.camera, dave, testUserB, byte(videoLayerRank("q")))
+}

@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N11 video and screen share in progress
+Status: N11 video and screen share complete
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -200,10 +200,11 @@ Voice (N10):
 
 Video (N11):
 
-- Video track publish/subscribe and simulcast.
-- Screen share track with source metadata.
-- Subscription management and bandwidth hints.
-- Gateway events and `STREAM` permission.
+- Video track publish/subscribe and simulcast with VP8/VP9.
+- Screen share as a separate m-line; v1 has no per-track source metadata.
+- Server-side layer selection from REMB with hysteresis and keyframe requests;
+  v1 has no client subscription message or layer preference.
+- `STREAM` permission, live enforcement, and `voice.state` flag clearing.
 
 ## 10. Security model
 
@@ -245,7 +246,7 @@ Video (N11):
 | N08 Attachments and reactions | complete | `plans/08-attachments-reactions.md` |
 | N09 Message retention and disk management | complete | `plans/09-retention.md` |
 | N10 Voice signaling and SFU | complete | `plans/10-voice.md` |
-| N11 Video and screen share | in progress | `plans/11-video.md` |
+| N11 Video and screen share | complete | `plans/11-video.md` |
 | N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |
 | N13 Hardening and release | not started | `plans/13-hardening-release.md` (not materialized) |
 
@@ -305,8 +306,14 @@ Create ADRs in `docs/adr/` for:
 - N08 attachments and reactions is complete: 25 MiB multipart uploads, authenticated downloads, message attachment IDs, reaction add/remove with counts, `reaction.*` events, and the async file-deletion/prune worker.
 - N09 message retention and disk management is complete: transactional message counting, owner-only runtime settings API, asynchronous oldest-first eviction with per-channel `messages.pruned` events, attachment-queue integration, and incremental-vacuum/WAL reclamation.
 - N10 voice signaling and SFU is complete: in-memory voice sessions, the pinned REST surface, an embedded Pion v4 Opus SFU, gateway `VOICE_SIGNAL`, `voice.state`/`voice.speaking`, ICE/TURN configuration, and headless multi-peer tests.
-- N11 video and screen share is in progress: `plans/11-video.md` is materialized. The protocol has no subscription or per-track source metadata in v1, so layer selection is server-side and screen share is a second forwarded video m-line.
-- Git repository is initialized; N01–N10 are committed on `main`.
+- N11 video and screen share is complete: VP8/VP9 codec policy, camera and
+  screen-share forwarding, simulcast grouping by m-line, per-subscriber layer
+  selection from REMB with hysteresis, PLI keyframe translation, and live
+  `STREAM` enforcement. v1 has no client subscription or per-track source
+  metadata, so selection is server-side and both sources are forwarded without
+  a wire label.
+- Git repository is initialized; N01–N11 are committed on `main`.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/10-voice.md` are complete.
-- Start at N11 task 1: video configuration, codec policy, and feature flags.
+- `plans/01-foundation.md` through `plans/11-video.md` are complete.
+- Next: N12 sandboxed Lua runtime. Materialize `plans/12-lua.md` from the master
+  plan before coding.
