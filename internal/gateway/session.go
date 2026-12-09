@@ -60,6 +60,12 @@ type Session struct {
 	resumeHash          [32]byte
 	resumeSet           bool
 	lastClientHeartbeat time.Time
+
+	// mediaCapable is captured from IDENTIFY before the session is attached.
+	mediaCapable bool
+	// Voice signal budget is owned by the read loop.
+	voiceTokens float64
+	voiceLast   time.Time
 }
 
 func newSession(hub *Hub, conn *websocket.Conn) (*Session, error) {
@@ -156,7 +162,13 @@ func (h *Hub) Serve(conn *websocket.Conn) {
 	if !h.attach(session, principal, identify.ResumeToken, selfMember, viewable) {
 		return
 	}
+	session.mediaCapable = hasCapability(identify.Capabilities, mediaCapability)
 	_ = conn.SetReadDeadline(time.Time{})
+
+	if h.cfg.Voice != nil {
+		h.cfg.Voice.AttachConnection(principal.User.ID, principal.FamilyID, session)
+		defer h.cfg.Voice.DisconnectFamily(context.Background(), principal.User.ID, principal.FamilyID)
+	}
 
 	heartbeatStarted = true
 	go session.heartbeatLoop()
@@ -238,8 +250,10 @@ func (s *Session) readLoop() {
 			s.Close(closeInvalidPayload, "already identified")
 			return
 		case opVoiceSignal:
-			s.Close(closeInvalidPayload, "voice is not available")
-			return
+			if code, reason := s.handleVoiceSignal(message.D); code != 0 {
+				s.Close(code, reason)
+				return
+			}
 		default:
 			s.Close(closeInvalidPayload, "unknown opcode")
 			return

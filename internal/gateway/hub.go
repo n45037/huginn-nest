@@ -67,6 +67,9 @@ type Config struct {
 	ConnectionRatePerMinute int
 	Auth                    Authenticator
 	ChannelAuthorizer       ChannelAuthorizer
+	// Voice bridges VOICE_SIGNAL to the media subsystem. Nil disables voice
+	// signaling; the gateway keeps closing VOICE_SIGNAL with 4000.
+	Voice Voice
 	// MemberLoader returns the REST Member representation sent as the joining
 	// member's own member.add after READY. Nil disables the self event.
 	MemberLoader func(ctx context.Context, userID string) (any, error)

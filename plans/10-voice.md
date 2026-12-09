@@ -113,7 +113,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     audio forwarding between peers, mute/deaf behavior, ICE restart, invalid
     SDP/candidate, stale negotiation, and multi-peer fan-out.
 
-- [ ] **Task 3 — Gateway `VOICE_SIGNAL` integration.**
+- [x] **Task 3 — Gateway `VOICE_SIGNAL` integration.**
   - Add a gateway voice interface: bind the authenticated session to the media
     service on IDENTIFY, detach on disconnect, route client signals, and send
     server-initiated offers/answers/candidates/errors.
