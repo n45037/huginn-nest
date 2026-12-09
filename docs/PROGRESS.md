@@ -159,7 +159,8 @@ Updated: 2026-12-09 by OpenCode (N12 Lua runtime)
   Docker build/run with `features.lua`, and a real-binary
   install/enable/reply/log/disable smoke test.
 - Commits: `28f69c9` chunk, `6d5378b` schema/store/config/types, `3221ed6`
-  sandbox, `0a9dedf` runtime/host/CLI, plus the docs and verification commit.
+  sandbox, `0a9dedf` runtime/host/CLI, `709588b` tests/docs, `fa45800`
+  dry-run/timeout hardening.
 
 ### 2026-12-09 — N11 video and screen share
 - Materialized `plans/11-video.md` and recorded the v1 subscription/source
