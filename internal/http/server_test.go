@@ -291,7 +291,7 @@ func TestWellKnown(t *testing.T) {
 		t.Errorf("gateway url = %q", doc.Gateway.URL)
 	}
 
-	wantFeatures := []string{"flock_registration", "media", "search", "video", "voice"}
+	wantFeatures := []string{"flock_registration", "lua", "media", "search", "video", "voice"}
 	if len(doc.Features) != len(wantFeatures) {
 		t.Errorf("features = %v, want exactly %v", doc.Features, wantFeatures)
 	}

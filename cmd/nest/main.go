@@ -87,6 +87,8 @@ func run(args []string) int {
 		return inviteCommand(args)
 	case "member":
 		return memberCommand(args)
+	case "lua":
+		return luaCommand(args)
 	case "help", "-h", "--help":
 		printUsage(os.Stdout)
 		return 0
@@ -101,6 +103,7 @@ func printUsage(out *os.File) {
   nest [serve]              start the nest
   nest invite <command>     manage invites (create, list, revoke)
   nest member <command>     manage member roles (roles, role add/remove)
+  nest lua <command>        manage scripts (add, list, enable, disable, logs, remove)
   nest version              print the build version`)
 }
 
@@ -266,8 +269,30 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		logger.Error("gateway initialization failed", "error", err)
 		return 1
 	}
-	mediaService.SetPublisher(gatewayHub)
 	retentionWorker := retention.NewWorker(st, gatewayHub, logger)
+
+	var luaRuntime *lua.Runtime
+	if cfg.Lua.Enabled {
+		executable, err := os.Executable()
+		if err != nil {
+			logger.Error("lua executable path unavailable", "error", err)
+			return 1
+		}
+		luaConfig := lua.DefaultConfig()
+		luaConfig.Enabled = true
+		luaConfig.Timeout = time.Duration(cfg.Lua.TimeoutMS) * time.Millisecond
+		luaConfig.MemoryMB = cfg.Lua.MemoryMB
+		luaRunner := lua.NewRunner(executable, "lua-worker")
+		luaRunner.SetLogger(logger)
+		luaHost := newLuaHost(community, members, st, permResolver, gatewayHub, retentionWorker)
+		luaRuntime, err = lua.New(luaConfig, st, luaRunner, luaHost, logger)
+		if err != nil {
+			logger.Error("lua initialization failed", "error", err)
+			return 1
+		}
+	}
+	voicePublisher := voiceEventPublisher{hub: gatewayHub, runtime: luaRuntime}
+	mediaService.SetPublisher(voicePublisher)
 
 	app := nesthttp.New(nesthttp.Options{
 		NestID:      nest.ID,
@@ -288,6 +313,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		Retention:   retentionWorker,
 		Gateway:     gatewayHub,
 		Media:       mediaService,
+		Lua:         luaRuntime,
 
 		ReadTimeout:  cfg.ReadTimeout.Std(),
 		WriteTimeout: cfg.WriteTimeout.Std(),
@@ -337,6 +363,15 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 		defer close(mediaDone)
 		mediaService.Run(ctx)
 	}()
+	luaDone := make(chan struct{})
+	if luaRuntime != nil {
+		go func() {
+			defer close(luaDone)
+			luaRuntime.Run(ctx)
+		}()
+	} else {
+		close(luaDone)
+	}
 
 	err = app.Listener(ln, fiber.ListenConfig{
 		GracefulContext:       ctx,
@@ -352,6 +387,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 	<-cleanupDone
 	<-retentionDone
 	<-mediaDone
+	<-luaDone
 
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with error", "error", err)

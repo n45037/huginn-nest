@@ -90,9 +90,10 @@ type nestStats struct {
 
 // featuresForBuild reports capabilities implemented by this build. Update the
 // flags as chunks land.
-func featuresForBuild(mediaEnabled, videoEnabled bool) map[string]bool {
+func featuresForBuild(mediaEnabled, videoEnabled, luaEnabled bool) map[string]bool {
 	return map[string]bool{
 		"flock_registration": false,
+		"lua":                luaEnabled,
 		"media":              mediaEnabled,
 		"search":             false,
 		"video":              mediaEnabled && videoEnabled,
@@ -103,7 +104,8 @@ func featuresForBuild(mediaEnabled, videoEnabled bool) map[string]bool {
 func (s *server) features() map[string]bool {
 	mediaEnabled := s.voice != nil && s.voice.Enabled()
 	videoEnabled := mediaEnabled && s.voice.VideoEnabled()
-	return featuresForBuild(mediaEnabled, videoEnabled)
+	luaEnabled := s.lua != nil && s.lua.Enabled()
+	return featuresForBuild(mediaEnabled, videoEnabled, luaEnabled)
 }
 
 func (s *server) summary() nestSummary {

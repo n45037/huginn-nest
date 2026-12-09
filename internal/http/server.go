@@ -33,6 +33,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/auth"
 	"github.com/huginn/huginn-nest/internal/domain"
 	"github.com/huginn/huginn-nest/internal/gateway"
+	"github.com/huginn/huginn-nest/internal/lua"
 	"github.com/huginn/huginn-nest/internal/permissions"
 	"github.com/huginn/huginn-nest/internal/retention"
 	"github.com/huginn/huginn-nest/internal/version"
@@ -58,6 +59,16 @@ type Pinger interface {
 // UserCounter reports the number of registered members.
 type UserCounter interface {
 	CountUsers(ctx context.Context) (int64, error)
+}
+
+// LuaNotifier receives committed events for the scripting runtime. It must not
+// block the request path.
+type LuaNotifier interface {
+	Enabled() bool
+	NotifyMessage(event lua.MessageEvent)
+	NotifyMemberJoin(event lua.MemberEvent)
+	NotifyMemberLeave(event lua.MemberEvent)
+	NotifyVoice(channelID string, state any)
 }
 
 // RetentionService exposes retention settings and a non-blocking insert signal
@@ -89,6 +100,8 @@ type Options struct {
 	Gateway     *gateway.Hub
 	// Media is the voice subsystem. Nil keeps the voice routes and flags off.
 	Media VoiceService
+	// Lua is the sandboxed scripting runtime. Nil keeps the feature flag off.
+	Lua LuaNotifier
 
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -115,6 +128,7 @@ type server struct {
 	retention    RetentionService
 	gateway      *gateway.Hub
 	voice        VoiceService
+	lua          LuaNotifier
 	messageLimit *fixedWindowLimiter
 	uploadLimit  *fixedWindowLimiter
 	readyTimeout time.Duration
@@ -158,6 +172,7 @@ func New(opts Options) *fiber.App {
 		retention:    opts.Retention,
 		gateway:      opts.Gateway,
 		voice:        opts.Media,
+		lua:          opts.Lua,
 		messageLimit: newFixedWindowLimiter(messageRateLimit, messageRatePeriod),
 		uploadLimit:  newFixedWindowLimiter(uploadRateLimit, uploadRatePeriod),
 		readyTimeout: readyTimeout,

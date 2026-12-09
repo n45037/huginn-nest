@@ -29,6 +29,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,6 +41,7 @@ import (
 	"github.com/huginn/huginn-nest/internal/gateway"
 	"github.com/huginn/huginn-nest/internal/id"
 	"github.com/huginn/huginn-nest/internal/invite"
+	"github.com/huginn/huginn-nest/internal/lua"
 	"github.com/huginn/huginn-nest/internal/media"
 	"github.com/huginn/huginn-nest/internal/nestkey"
 	"github.com/huginn/huginn-nest/internal/permissions"
@@ -65,6 +67,41 @@ type authTestEnv struct {
 	gateway   *gateway.Hub
 	retention *retentionSpy
 	media     *media.Service
+	lua       *recordingLua
+}
+
+type recordingLua struct {
+	mu       sync.Mutex
+	enabled  bool
+	messages []lua.MessageEvent
+	members  []lua.MemberEvent
+	voices   []string
+}
+
+func (r *recordingLua) Enabled() bool { return r.enabled }
+
+func (r *recordingLua) NotifyMessage(event lua.MessageEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.messages = append(r.messages, event)
+}
+
+func (r *recordingLua) NotifyMemberJoin(event lua.MemberEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.members = append(r.members, event)
+}
+
+func (r *recordingLua) NotifyMemberLeave(event lua.MemberEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.members = append(r.members, event)
+}
+
+func (r *recordingLua) NotifyVoice(channelID string, _ any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.voices = append(r.voices, channelID)
 }
 
 func newAuthTestEnv(t *testing.T, open bool) *authTestEnv {
@@ -189,6 +226,7 @@ func newAuthTestEnvWithMedia(t *testing.T, open bool, mutate func(*auth.Config),
 	t.Cleanup(func() {
 		mediaService.Shutdown(context.Background())
 	})
+	luaNotifier := &recordingLua{enabled: true}
 
 	app := New(Options{
 		NestID:       nestID,
@@ -209,6 +247,7 @@ func newAuthTestEnvWithMedia(t *testing.T, open bool, mutate func(*auth.Config),
 		Retention:    retentionService,
 		Gateway:      gatewayHub,
 		Media:        mediaService,
+		Lua:          luaNotifier,
 		ReadyTimeout: time.Second,
 	})
 
@@ -222,6 +261,7 @@ func newAuthTestEnvWithMedia(t *testing.T, open bool, mutate func(*auth.Config),
 		gateway:   gatewayHub,
 		retention: retentionService,
 		media:     mediaService,
+		lua:       luaNotifier,
 	}
 }
 

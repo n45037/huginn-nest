@@ -46,7 +46,7 @@ Recorded gaps are repeated in `docs/PROGRESS.md`.
     `on_voice_state`, `on_command`.
   - Capability enforcement in both the child and the parent; storage quota;
     log rate limiting; command registry with conflict detection.
-- [ ] Task 4 — host wiring and operator CLI
+- [x] Task 4 — host wiring and operator CLI
   - Asynchronous event queue with drop accounting and revision-based reload.
   - Host adapters: script messages as the script owner with permission checks
     and `message.create` publication; member and voice event fan-out.

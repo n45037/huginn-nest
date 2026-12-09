@@ -382,7 +382,7 @@ func TestVoiceHTTPDisabled(t *testing.T) {
 func TestFeaturesForBuild(t *testing.T) {
 	for _, mediaEnabled := range []bool{true, false} {
 		for _, videoEnabled := range []bool{true, false} {
-			features := featuresForBuild(mediaEnabled, videoEnabled)
+			features := featuresForBuild(mediaEnabled, videoEnabled, false)
 			if features["media"] != mediaEnabled || features["voice"] != mediaEnabled {
 				t.Errorf("media=%v video=%v features = %v", mediaEnabled, videoEnabled, features)
 			}

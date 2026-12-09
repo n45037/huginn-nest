@@ -218,6 +218,7 @@ func (s *server) createMessage(c fiber.Ctx) error {
 			s.retention.Notify()
 		}
 		s.publishChannelEvent(channelID, "message.create", response)
+		s.notifyLuaMessage(message)
 	}
 	status := fiber.StatusCreated
 	if replayed {
@@ -305,6 +306,12 @@ func (s *server) publishGateway(event string, payload any) {
 	if err := s.gateway.Publish(event, payload); err != nil {
 		s.logger.Warn("gateway publish failed", "event", event, "error", err)
 	}
+}
+
+// MessagePayload returns the REST and gateway Message representation. Keeping
+// one helper prevents the two surfaces from drifting.
+func MessagePayload(message store.Message) any {
+	return messageJSON(message)
 }
 
 func messageJSON(message store.Message) messageResponse {

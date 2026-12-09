@@ -95,6 +95,9 @@ func (s *server) publishMemberEvent(c fiber.Ctx, event, userID string) {
 			"error", err,
 		)
 	}
+	if event == "member.add" {
+		s.notifyLuaMember(member)
+	}
 }
 
 func (s *server) listMembers(c fiber.Ctx) error {
