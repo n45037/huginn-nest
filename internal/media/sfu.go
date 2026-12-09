@@ -56,11 +56,12 @@ type speakingNotice struct {
 }
 
 type sfu struct {
-	api        *webrtc.API
-	logger     *slog.Logger
-	now        func() time.Time
-	onSpeaking func(channelID, userID string, speaking bool)
-	onFatal    func(userID, sessionID string)
+	api          *webrtc.API
+	logger       *slog.Logger
+	now          func() time.Time
+	videoEnabled bool
+	onSpeaking   func(channelID, userID string, speaking bool)
+	onFatal      func(userID, sessionID string)
 
 	mu           sync.Mutex
 	channels     map[string]*sfuChannel
@@ -165,6 +166,54 @@ func newSFU(cfg Config, logger *slog.Logger, onSpeaking func(channelID, userID s
 	if err := mediaEngine.RegisterCodec(codec, webrtc.RTPCodecTypeAudio); err != nil {
 		return nil, fmt.Errorf("media: register opus: %w", err)
 	}
+	if cfg.VideoEnabled {
+		videoFeedback := []webrtc.RTCPFeedback{
+			{Type: "goog-remb"},
+			{Type: "ccm", Parameter: "fir"},
+			{Type: "nack"},
+			{Type: "nack", Parameter: "pli"},
+		}
+		videoCodecs := []webrtc.RTPCodecParameters{
+			{
+				RTPCodecCapability: webrtc.RTPCodecCapability{
+					MimeType:     webrtc.MimeTypeVP8,
+					ClockRate:    90000,
+					RTCPFeedback: videoFeedback,
+				},
+				PayloadType: 96,
+			},
+			{
+				RTPCodecCapability: webrtc.RTPCodecCapability{
+					MimeType:    webrtc.MimeTypeRTX,
+					ClockRate:   90000,
+					SDPFmtpLine: "apt=96",
+				},
+				PayloadType: 97,
+			},
+			{
+				RTPCodecCapability: webrtc.RTPCodecCapability{
+					MimeType:     webrtc.MimeTypeVP9,
+					ClockRate:    90000,
+					SDPFmtpLine:  "profile-id=0",
+					RTCPFeedback: videoFeedback,
+				},
+				PayloadType: 98,
+			},
+			{
+				RTPCodecCapability: webrtc.RTPCodecCapability{
+					MimeType:    webrtc.MimeTypeRTX,
+					ClockRate:   90000,
+					SDPFmtpLine: "apt=98",
+				},
+				PayloadType: 99,
+			},
+		}
+		for _, videoCodec := range videoCodecs {
+			if err := mediaEngine.RegisterCodec(videoCodec, webrtc.RTPCodecTypeVideo); err != nil {
+				return nil, fmt.Errorf("media: register %s: %w", videoCodec.MimeType, err)
+			}
+		}
+	}
 
 	setting := webrtc.SettingEngine{}
 	setting.SetNetworkTypes([]webrtc.NetworkType{
@@ -200,6 +249,7 @@ func newSFU(cfg Config, logger *slog.Logger, onSpeaking func(channelID, userID s
 		api:          api,
 		logger:       logger,
 		now:          time.Now,
+		videoEnabled: cfg.VideoEnabled,
 		onSpeaking:   onSpeaking,
 		channels:     make(map[string]*sfuChannel),
 		participants: make(map[string]*sfuParticipant),
@@ -402,7 +452,7 @@ func (sf *sfu) handleSignal(userID, sessionID string, signal Signal) error {
 }
 
 func (sf *sfu) applyOffer(p *sfuParticipant, signal Signal) error {
-	if code := classifyOfferSDP(signal.SDP); code != "" {
+	if code := sf.classifyOfferSDP(signal.SDP); code != "" {
 		p.sendError(p.currentSender(), code, false)
 		return nil
 	}
@@ -954,7 +1004,12 @@ func signalErrorMessage(code string) string {
 
 // classifyOfferSDP performs the checks that let the SFU return the documented
 // signaling code instead of an opaque Pion failure. It never rewrites SDP.
-func classifyOfferSDP(raw string) string {
+//
+// Audio is mandatory and must offer Opus. Video sections are accepted only
+// when video is enabled and at least one baseline codec is present; a video
+// section from a publisher without STREAM is accepted here and dropped later,
+// so a permission problem does not break the whole audio session.
+func (sf *sfu) classifyOfferSDP(raw string) string {
 	var description sdp.SessionDescription
 	if err := description.UnmarshalString(raw); err != nil {
 		return SignalCodeInvalidSDP
@@ -975,8 +1030,22 @@ func classifyOfferSDP(raw string) string {
 				}
 			}
 		case "video":
-			// N10 does not forward video; features.video is false.
-			return SignalCodeUnsupportedMedia
+			if !sf.videoEnabled {
+				return SignalCodeUnsupportedMedia
+			}
+			supported := false
+			for _, attribute := range section.Attributes {
+				if attribute.Key != "rtpmap" {
+					continue
+				}
+				value := strings.ToLower(attribute.Value)
+				if strings.Contains(value, "vp8/90000") || strings.Contains(value, "vp9/90000") {
+					supported = true
+				}
+			}
+			if !supported {
+				return SignalCodeUnsupportedMedia
+			}
 		}
 	}
 	if !opus {

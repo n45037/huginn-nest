@@ -198,6 +198,7 @@ func serve(cfg config.Config, logger *slog.Logger) int {
 
 	mediaConfig := media.DefaultConfig()
 	mediaConfig.Enabled = cfg.Media.Enabled
+	mediaConfig.VideoEnabled = cfg.Media.VideoEnabled
 	mediaConfig.STUNURLs = cfg.Media.STUNURLs
 	mediaConfig.TURNURLs = cfg.Media.TURNURLs
 	mediaConfig.TURNSecret = cfg.Media.TURNSecret

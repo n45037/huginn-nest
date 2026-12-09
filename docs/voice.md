@@ -5,9 +5,10 @@ updates, and ends sessions; the gateway carries SDP and trickle ICE in
 `VOICE_SIGNAL`; media flows directly between each client and the nest over
 DTLS-SRTP. The SFU forwards Opus RTP without transcoding.
 
-Video, screen share, and simulcast are N11 work. `features.video` stays `false`
-in N10, `media.video_codecs` is empty, and `self_video`/`self_stream` are carried
-in state but no video track is forwarded.
+N11 adds VP8/VP9 video and screen-share forwarding behind `features.video`. Read
+`docs/video.md` for the codec, simulcast, layer-selection, and permission
+behavior. When video is disabled, `media.video_codecs` is empty and
+`features.video` is false.
 
 ## Feature flags and configuration
 
@@ -24,6 +25,7 @@ See `nest.example.toml` for the complete `[media]` block. The important values:
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Umbrella switch for joins and signaling |
+| `video_enabled` | `true` | VP8/VP9 and screen-share forwarding; `false` is audio-only |
 | `stun_urls` | `[]` | Advertised STUN URLs for clients |
 | `turn_urls` | `[]` | Advertised TURN URLs for clients |
 | `turn_secret` | `""` | coturn REST shared secret; required with TURN |

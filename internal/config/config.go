@@ -79,9 +79,10 @@ type GatewayConfig struct {
 	ConnectionRatePerMinute int      `toml:"connection_rate_per_minute"`
 }
 
-// MediaConfig controls the embedded voice subsystem.
+// MediaConfig controls the embedded voice and video subsystem.
 type MediaConfig struct {
 	Enabled             bool     `toml:"enabled"`
+	VideoEnabled        bool     `toml:"video_enabled"`
 	STUNURLs            []string `toml:"stun_urls"`
 	TURNURLs            []string `toml:"turn_urls"`
 	TURNSecret          string   `toml:"turn_secret"`
@@ -157,6 +158,7 @@ func Defaults() Config {
 		},
 		Media: MediaConfig{
 			Enabled:             true,
+			VideoEnabled:        true,
 			TURNCredentialTTL:   Duration(time.Hour),
 			MaxParticipants:     50,
 			OpusChannels:        2,
@@ -293,6 +295,7 @@ func applyEnv(cfg *Config) error {
 	setInt("HUGINN_GATEWAY_CONNECTION_RATE_PER_MINUTE", &cfg.Gateway.ConnectionRatePerMinute)
 
 	setBool("HUGINN_MEDIA_ENABLED", &cfg.Media.Enabled)
+	setBool("HUGINN_MEDIA_VIDEO_ENABLED", &cfg.Media.VideoEnabled)
 	setStrings("HUGINN_MEDIA_STUN_URLS", &cfg.Media.STUNURLs)
 	setStrings("HUGINN_MEDIA_TURN_URLS", &cfg.Media.TURNURLs)
 	setString("HUGINN_MEDIA_TURN_SECRET", &cfg.Media.TURNSecret)

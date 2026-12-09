@@ -679,3 +679,48 @@ func TestNewValidatesConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyAdvertisesVideoCodecs(t *testing.T) {
+	ctx := context.Background()
+
+	enabled := defaultTestEnv(t)
+	if !enabled.service.VideoEnabled() {
+		t.Fatal("VideoEnabled = false, want true by default")
+	}
+	session, _, err := enabled.service.Join(ctx, testUserA, false, testFamily1, testVideo, JoinRequest{})
+	if err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	want := []string{"vp8", "vp9"}
+	if len(session.Media.VideoCodecs) != len(want) {
+		t.Fatalf("video_codecs = %v, want %v", session.Media.VideoCodecs, want)
+	}
+	for i, codec := range want {
+		if session.Media.VideoCodecs[i] != codec {
+			t.Fatalf("video_codecs = %v, want %v", session.Media.VideoCodecs, want)
+		}
+	}
+
+	videoOff := DefaultConfig()
+	videoOff.VideoEnabled = false
+	offEnv := newTestEnv(t, videoOff)
+	if offEnv.service.VideoEnabled() {
+		t.Fatal("VideoEnabled = true with video disabled")
+	}
+	if codecs := offEnv.service.Policy().VideoCodecs; len(codecs) != 0 {
+		t.Fatalf("video_codecs = %v with video disabled, want empty", codecs)
+	}
+	if codecs := offEnv.service.Policy().VideoCodecs; codecs == nil {
+		t.Fatal("video_codecs is nil, want an empty array")
+	}
+
+	mediaOff := DefaultConfig()
+	mediaOff.Enabled = false
+	offEnv = newTestEnv(t, mediaOff)
+	if offEnv.service.VideoEnabled() {
+		t.Fatal("VideoEnabled = true with media disabled")
+	}
+	if codecs := offEnv.service.Policy().VideoCodecs; codecs == nil || len(codecs) != 0 {
+		t.Fatalf("video_codecs = %#v with media disabled, want empty", codecs)
+	}
+}

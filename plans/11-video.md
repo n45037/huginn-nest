@@ -62,7 +62,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
 
 ## Tasks (5)
 
-- [ ] **Task 1 — Video configuration, codec policy, and feature flags.**
+- [x] **Task 1 — Video configuration, codec policy, and feature flags.**
   - Add `media.video_enabled` (TOML) and `HUGINN_MEDIA_VIDEO_ENABLED` with
     validation and a default that keeps video on when media is on.
   - Register VP8 and VP9 in the Pion media engine when video is enabled; leave

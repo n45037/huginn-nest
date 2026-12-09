@@ -67,6 +67,9 @@ type Publisher interface {
 type Config struct {
 	// Enabled gates joins and VOICE_SIGNAL. Roster reads stay available.
 	Enabled bool
+	// VideoEnabled registers video codecs and accepts camera and screen
+	// tracks. It has no effect when Enabled is false.
+	VideoEnabled bool
 	// STUNURLs and TURNURLs are advertised to clients. TURN requires Secret.
 	STUNURLs          []string
 	TURNURLs          []string
@@ -99,7 +102,8 @@ type Config struct {
 // DefaultConfig returns the baseline media configuration.
 func DefaultConfig() Config {
 	return Config{
-		Enabled: true,
+		Enabled:      true,
+		VideoEnabled: true,
 		Opus: OpusPolicy{
 			SampleRateHz:    48000,
 			Channels:        2,
@@ -270,6 +274,11 @@ func (s *Service) Enabled() bool {
 	return s != nil && s.cfg.Enabled
 }
 
+// VideoEnabled reports whether video tracks are advertised and forwarded.
+func (s *Service) VideoEnabled() bool {
+	return s != nil && s.cfg.Enabled && s.cfg.VideoEnabled
+}
+
 // Policy returns the advertised media policy.
 func (s *Service) Policy() MediaPolicy {
 	if s == nil {
@@ -279,9 +288,13 @@ func (s *Service) Policy() MediaPolicy {
 }
 
 func (s *Service) policy() MediaPolicy {
+	videoCodecs := []string{}
+	if s.VideoEnabled() {
+		videoCodecs = append(videoCodecs, "vp8", "vp9")
+	}
 	return MediaPolicy{
 		AudioCodecs:     []string{"opus"},
-		VideoCodecs:     []string{},
+		VideoCodecs:     videoCodecs,
 		Opus:            s.cfg.Opus,
 		MaxParticipants: s.cfg.MaxParticipants,
 	}

@@ -42,6 +42,9 @@ connection_rate_per_minute = 60
 [media]
 # Voice is on by default. Turn it off on a nest that cannot expose UDP media.
 enabled = true
+# Video and screen share are on when voice is on. Turn video off to advertise
+# an audio-only SFU and an empty video_codecs policy.
+video_enabled = true
 # STUN/TURN entries are advertised to clients; TURN needs the same shared secret
 # as coturn's static-auth-secret. Comma-separated lists go in the environment:
 # HUGINN_MEDIA_STUN_URLS and HUGINN_MEDIA_TURN_URLS.

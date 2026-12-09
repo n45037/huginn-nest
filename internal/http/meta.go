@@ -89,19 +89,21 @@ type nestStats struct {
 }
 
 // featuresForBuild reports capabilities implemented by this build. Update the
-// flags as chunks land. Video is not implemented in N10.
-func featuresForBuild(mediaEnabled bool) map[string]bool {
+// flags as chunks land.
+func featuresForBuild(mediaEnabled, videoEnabled bool) map[string]bool {
 	return map[string]bool{
 		"flock_registration": false,
 		"media":              mediaEnabled,
 		"search":             false,
-		"video":              false,
+		"video":              mediaEnabled && videoEnabled,
 		"voice":              mediaEnabled,
 	}
 }
 
 func (s *server) features() map[string]bool {
-	return featuresForBuild(s.voice != nil && s.voice.Enabled())
+	mediaEnabled := s.voice != nil && s.voice.Enabled()
+	videoEnabled := mediaEnabled && s.voice.VideoEnabled()
+	return featuresForBuild(mediaEnabled, videoEnabled)
 }
 
 func (s *server) summary() nestSummary {

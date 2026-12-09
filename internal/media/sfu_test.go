@@ -723,3 +723,46 @@ func TestSFUSpeakingTransitions(t *testing.T) {
 		}
 	}
 }
+
+func testOfferSDP(videoCodec string) string {
+	video := ""
+	if videoCodec != "" {
+		video = "\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 " + videoCodec + "/90000"
+	}
+	return "v=0\r\n" +
+		"o=- 1 1 IN IP4 127.0.0.1\r\n" +
+		"s=-\r\n" +
+		"c=IN IP4 0.0.0.0\r\n" +
+		"t=0 0\r\n" +
+		"a=group:BUNDLE 0 1\r\n" +
+		"m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n" +
+		"a=rtpmap:111 opus/48000/2" + video + "\r\n"
+}
+
+func TestClassifyOfferSDPVideo(t *testing.T) {
+	videoOn := &sfu{videoEnabled: true}
+	videoOff := &sfu{videoEnabled: false}
+
+	tests := []struct {
+		name string
+		sfu  *sfu
+		sdp  string
+		want string
+	}{
+		{name: "audio only", sfu: videoOn, sdp: testOfferSDP(""), want: ""},
+		{name: "video vp8", sfu: videoOn, sdp: testOfferSDP("VP8"), want: ""},
+		{name: "video vp9", sfu: videoOn, sdp: testOfferSDP("VP9"), want: ""},
+		{name: "video h264 unsupported", sfu: videoOn, sdp: testOfferSDP("H264"), want: SignalCodeUnsupportedMedia},
+		{name: "video disabled", sfu: videoOff, sdp: testOfferSDP("VP8"), want: SignalCodeUnsupportedMedia},
+		{name: "video without audio", sfu: videoOn, sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n", want: SignalCodeUnsupportedMedia},
+		{name: "no bundle", sfu: videoOn, sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n", want: SignalCodeInvalidSDP},
+		{name: "malformed", sfu: videoOn, sdp: "not-sdp", want: SignalCodeInvalidSDP},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.sfu.classifyOfferSDP(tt.sdp); got != tt.want {
+				t.Fatalf("classifyOfferSDP = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

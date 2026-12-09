@@ -30,6 +30,7 @@ import (
 // implementation is *media.Service; tests may substitute a fake.
 type VoiceService interface {
 	Enabled() bool
+	VideoEnabled() bool
 	Roster(ctx context.Context, userID string, isOwner bool, channelID string) (media.Roster, error)
 	Join(ctx context.Context, userID string, isOwner bool, familyID, channelID string, request media.JoinRequest) (media.Session, bool, error)
 	Update(ctx context.Context, userID string, isOwner bool, channelID string, request media.UpdateRequest) (media.Session, error)

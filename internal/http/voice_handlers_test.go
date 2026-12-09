@@ -109,7 +109,8 @@ func TestVoiceHTTPJoinUpdateLeave(t *testing.T) {
 	if len(session.Participants) != 1 || session.Participants[0].UserID != session.UserID {
 		t.Errorf("participants = %+v", session.Participants)
 	}
-	if session.Media.Opus.SampleRateHz != 48000 || session.Media.MaxParticipants != 50 || len(session.Media.VideoCodecs) != 0 {
+	if session.Media.Opus.SampleRateHz != 48000 || session.Media.MaxParticipants != 50 ||
+		len(session.Media.VideoCodecs) != 2 || session.Media.VideoCodecs[0] != "vp8" || session.Media.VideoCodecs[1] != "vp9" {
 		t.Errorf("media = %+v", session.Media)
 	}
 
@@ -380,19 +381,22 @@ func TestVoiceHTTPDisabled(t *testing.T) {
 
 func TestFeaturesForBuild(t *testing.T) {
 	for _, mediaEnabled := range []bool{true, false} {
-		features := featuresForBuild(mediaEnabled)
-		if features["media"] != mediaEnabled || features["voice"] != mediaEnabled {
-			t.Errorf("media=%v features = %v", mediaEnabled, features)
-		}
-		if features["video"] {
-			t.Errorf("video feature is true with media=%v", mediaEnabled)
+		for _, videoEnabled := range []bool{true, false} {
+			features := featuresForBuild(mediaEnabled, videoEnabled)
+			if features["media"] != mediaEnabled || features["voice"] != mediaEnabled {
+				t.Errorf("media=%v video=%v features = %v", mediaEnabled, videoEnabled, features)
+			}
+			wantVideo := mediaEnabled && videoEnabled
+			if features["video"] != wantVideo {
+				t.Errorf("media=%v video=%v video feature = %v, want %v", mediaEnabled, videoEnabled, features["video"], wantVideo)
+			}
 		}
 	}
 
 	env := newVoiceTestEnv(t, true)
 	resp := requestJSON(t, env.app, "GET", "/api/v1/nest", nil, "")
 	info := decodeBody[nestInfoResponse](t, resp)
-	if !info.Features["media"] || !info.Features["voice"] || info.Features["video"] {
+	if !info.Features["media"] || !info.Features["voice"] || !info.Features["video"] {
 		t.Fatalf("nest features = %v", info.Features)
 	}
 }

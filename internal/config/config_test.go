@@ -76,6 +76,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Gateway.HeartbeatInterval.Std() != 30*time.Second {
 		t.Errorf("gateway.heartbeat_interval = %s", cfg.Gateway.HeartbeatInterval.Std())
 	}
+	if !cfg.Media.Enabled || !cfg.Media.VideoEnabled {
+		t.Errorf("media defaults = enabled %v video %v, want both true", cfg.Media.Enabled, cfg.Media.VideoEnabled)
+	}
 	if cfg.Gateway.HeartbeatTimeout.Std() != 10*time.Second {
 		t.Errorf("gateway.heartbeat_timeout = %s", cfg.Gateway.HeartbeatTimeout.Std())
 	}
@@ -122,6 +125,9 @@ identify_timeout = "5s"
 resume_window = "6m"
 max_payload_bytes = 2097152
 connection_rate_per_minute = 12
+
+[media]
+video_enabled = false
 `)
 	t.Setenv("HUGINN_PORT", "9100")
 	t.Setenv("HUGINN_NAME", "Env Nest")
@@ -192,10 +198,14 @@ connection_rate_per_minute = 12
 	if cfg.Gateway.ConnectionRatePerMinute != 15 {
 		t.Errorf("gateway.connection_rate_per_minute = %d, want env override", cfg.Gateway.ConnectionRatePerMinute)
 	}
+	if cfg.Media.VideoEnabled {
+		t.Error("media.video_enabled = true, want file value false")
+	}
 }
 
 func TestLoadMediaEnvOverrides(t *testing.T) {
 	t.Setenv("HUGINN_MEDIA_ENABLED", "true")
+	t.Setenv("HUGINN_MEDIA_VIDEO_ENABLED", "false")
 	t.Setenv("HUGINN_MEDIA_STUN_URLS", "stun:stun.example.test:3478, stuns:stun.example.test:5349")
 	t.Setenv("HUGINN_MEDIA_TURN_URLS", "turns:turn.example.test:5349")
 	t.Setenv("HUGINN_MEDIA_TURN_SECRET", "a-very-long-turn-secret")
@@ -217,6 +227,9 @@ func TestLoadMediaEnvOverrides(t *testing.T) {
 	}
 	if !cfg.Media.Enabled {
 		t.Error("media.enabled = false")
+	}
+	if cfg.Media.VideoEnabled {
+		t.Error("media.video_enabled = true, want the environment override false")
 	}
 	if len(cfg.Media.STUNURLs) != 2 || cfg.Media.STUNURLs[1] != "stuns:stun.example.test:5349" {
 		t.Errorf("media.stun_urls = %v", cfg.Media.STUNURLs)
