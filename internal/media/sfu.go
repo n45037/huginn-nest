@@ -257,7 +257,7 @@ type sfuParticipant struct {
 	serverDeaf    atomic.Bool
 	speakAllowed  atomic.Bool
 	streamAllowed atomic.Bool
-	videoBudget   atomic.Int64
+	videoRank     atomic.Int32
 
 	lastRTP    atomic.Int64
 	speaking   atomic.Bool
@@ -1287,7 +1287,10 @@ func (sf *sfu) refreshVideoSelection(subscriber *sfuParticipant, entry *subscrib
 	if entry == nil || entry.video == nil || entry.video.source == nil {
 		return
 	}
-	maxRank := videoMaxRank(subscriber.videoBudget.Load())
+	maxRank := int(subscriber.videoRank.Load())
+	if maxRank == 0 {
+		maxRank = 3
+	}
 	rid, layer := entry.video.source.bestLayer(maxRank)
 
 	entry.video.mu.Lock()
@@ -1299,21 +1302,41 @@ func (sf *sfu) refreshVideoSelection(subscriber *sfuParticipant, entry *subscrib
 	}
 }
 
-func videoMaxRank(budgetBPS int64) int {
-	switch {
-	case budgetBPS <= 0:
-		return 3
-	case budgetBPS < 350_000:
-		return 1
-	case budgetBPS < 1_000_000:
-		return 2
-	default:
+func videoMaxRank(budgetBPS int64, currentRank int) int {
+	if budgetBPS <= 0 {
 		return 3
 	}
+	if currentRank <= 0 {
+		currentRank = 3
+	}
+	down := 3
+	switch {
+	case budgetBPS < 350_000:
+		down = 1
+	case budgetBPS < 1_000_000:
+		down = 2
+	}
+	if down <= currentRank {
+		return down
+	}
+	// Raise only with a margin so a budget hovering at a threshold does not
+	// flap between layers on every report.
+	switch down {
+	case 2:
+		if budgetBPS >= 420_000 {
+			return 2
+		}
+	case 3:
+		if budgetBPS >= 1_200_000 {
+			return 3
+		}
+	}
+	return currentRank
 }
 
 func (sf *sfu) setVideoBudget(subscriber *sfuParticipant, budgetBPS int64) {
-	subscriber.videoBudget.Store(budgetBPS)
+	rank := videoMaxRank(budgetBPS, int(subscriber.videoRank.Load()))
+	subscriber.videoRank.Store(int32(rank)) //nolint:gosec // videoMaxRank returns 1..3.
 	subscriber.mu.Lock()
 	entries := make([]*subscriberTrack, 0, len(subscriber.outTracks))
 	for _, entry := range subscriber.outTracks {

@@ -95,7 +95,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     source, simulcast layer existence, subscriber tracks added/removed with
     renegotiation, and video cleanup on leave.
 
-- [ ] **Task 3 — Layer selection, bandwidth hints, and keyframes.**
+- [x] **Task 3 — Layer selection, bandwidth hints, and keyframes.**
   - Choose the highest available layer by default; use REMB on each
     subscriber's video sender to lower the selected layer and raise it again
     when bandwidth recovers. Keep the selection per subscriber and per source.

@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
@@ -945,6 +946,16 @@ func TestClassifyOfferSDPVideo(t *testing.T) {
 	}
 }
 
+func (p *headlessPeer) sendREMB(ssrc uint32, bitrate float32) error {
+	return p.pc.WriteRTCP([]rtcp.Packet{
+		&rtcp.ReceiverEstimatedMaximumBitrate{
+			SenderSSRC: ssrc,
+			Bitrate:    bitrate,
+			SSRCs:      []uint32{ssrc},
+		},
+	})
+}
+
 func (p *headlessPeer) drainVideo() {
 	for {
 		select {
@@ -1022,9 +1033,11 @@ func TestSFUVideoSimulcastLayerSelection(t *testing.T) {
 		t.Fatal("bob has no SFU participant")
 	}
 	env.service.sfu.setVideoBudget(bobParticipant, 200_000)
-	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+	low := waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
 
-	env.service.sfu.setVideoBudget(bobParticipant, 2_000_000)
+	if err := bob.sendREMB(low.packet.SSRC, 2_000_000); err != nil {
+		t.Fatalf("send REMB: %v", err)
+	}
 	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("f")))
 }
 
@@ -1117,5 +1130,115 @@ func TestRewriteVideoHeaderAcrossLayerSwitch(t *testing.T) {
 	out = rewriteVideoHeader(forward, "q", packet(5001, 780000))
 	if out.SequenceNumber != 104 || out.Timestamp != 18000 {
 		t.Errorf("post-switch packet = %+v", out)
+	}
+}
+
+func TestVideoMaxRankHysteresis(t *testing.T) {
+	if got := videoMaxRank(200_000, 0); got != 1 {
+		t.Errorf("200 kbps from unknown = %d, want 1", got)
+	}
+	if got := videoMaxRank(500_000, 1); got != 2 {
+		t.Errorf("500 kbps from 1 = %d, want 2", got)
+	}
+	if got := videoMaxRank(1_100_000, 2); got != 2 {
+		t.Errorf("1.1 Mbps from 2 = %d, want 2 (upgrade margin)", got)
+	}
+	if got := videoMaxRank(1_300_000, 2); got != 3 {
+		t.Errorf("1.3 Mbps from 2 = %d, want 3", got)
+	}
+	if got := videoMaxRank(900_000, 3); got != 2 {
+		t.Errorf("900 kbps from 3 = %d, want 2 (immediate downgrade)", got)
+	}
+	if got := videoMaxRank(300_000, 2); got != 1 {
+		t.Errorf("300 kbps from 2 = %d, want 1", got)
+	}
+	if got := videoMaxRank(0, 1); got != 3 {
+		t.Errorf("unknown budget = %d, want 3", got)
+	}
+}
+
+func TestVideoSourceBestLayer(t *testing.T) {
+	layer := func(rid string) *videoLayer {
+		return &videoLayer{rid: rid, track: &webrtc.TrackRemote{}}
+	}
+	source := &videoSource{layers: map[string]*videoLayer{
+		"q": layer("q"),
+		"h": layer("h"),
+		"f": layer("f"),
+	}}
+	for rank, want := range map[int]string{3: "f", 2: "h", 1: "q", 0: "q"} {
+		rid, _ := source.bestLayer(rank)
+		if rid != want {
+			t.Errorf("bestLayer(%d) = %q, want %q", rank, rid, want)
+		}
+	}
+
+	single := &videoSource{layers: map[string]*videoLayer{"h": layer("h")}}
+	if rid, _ := single.bestLayer(1); rid != "h" {
+		t.Errorf("single-layer fallback = %q, want h", rid)
+	}
+}
+
+func TestSFUVideoPerSubscriberLayers(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true, simulcast: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+	carol := newHeadlessPeer(t, env, testUserC, testFamily1, testVoice1)
+	carol.waitConnected(t)
+
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("f")))
+	waitForVideoMarker(t, alice, alice.camera, carol, byte(videoLayerRank("f")))
+
+	env.service.sfu.mu.Lock()
+	bobParticipant := env.service.sfu.participants[testUserB]
+	carolParticipant := env.service.sfu.participants[testUserC]
+	env.service.sfu.mu.Unlock()
+	if bobParticipant == nil || carolParticipant == nil {
+		t.Fatal("missing SFU participants")
+	}
+	env.service.sfu.setVideoBudget(bobParticipant, 200_000)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	carolParticipant.mu.Lock()
+	selected := ""
+	for _, entry := range carolParticipant.outTracks {
+		if entry.video != nil && entry.video.source.publisher.userID == testUserA {
+			entry.video.mu.Lock()
+			selected = entry.video.selectedRID
+			entry.video.mu.Unlock()
+		}
+	}
+	carolParticipant.mu.Unlock()
+	if selected != "f" {
+		t.Fatalf("carol selected RID = %q, want f", selected)
+	}
+	waitForVideoMarker(t, alice, alice.camera, carol, byte(videoLayerRank("f")))
+}
+
+func TestRequestKeyframeRateLimit(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	sf := &sfu{now: func() time.Time { return now }}
+	source := &videoSource{
+		publisher: &sfuParticipant{},
+		layers:    map[string]*videoLayer{"f": {rid: "f", track: &webrtc.TrackRemote{}}},
+	}
+	layer := source.layers["f"]
+
+	sf.requestKeyframe(source, layer)
+	first := source.lastPLI
+	if first.IsZero() {
+		t.Fatal("first keyframe request was not recorded")
+	}
+	sf.requestKeyframe(source, layer)
+	if !source.lastPLI.Equal(first) {
+		t.Fatal("second keyframe request inside the rate-limit window was not suppressed")
+	}
+
+	now = now.Add(1100 * time.Millisecond)
+	sf.requestKeyframe(source, layer)
+	if !source.lastPLI.After(first) {
+		t.Fatal("keyframe request after the window was suppressed")
 	}
 }
