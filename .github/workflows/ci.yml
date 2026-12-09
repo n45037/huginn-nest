@@ -24,3 +24,10 @@ jobs:
 
       - name: Check
         run: make check
+
+      - name: Validate release configuration
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: check

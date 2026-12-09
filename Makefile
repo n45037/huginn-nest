@@ -25,7 +25,7 @@ GOLANGCI_LINT_VERSION ?= v2.15.0
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/golangci-lint")
 LDFLAGS := -X github.com/huginn/huginn-nest/internal/version.Version=$(VERSION)
 
-.PHONY: all dev build test lint check sync-spec spec-check tools clean
+.PHONY: all dev build test lint check sync-spec spec-check tools release-snapshot clean
 
 all: check
 
@@ -55,6 +55,10 @@ spec-check:
 
 tools:
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+release-snapshot:
+	@command -v goreleaser >/dev/null 2>&1 || { echo "goreleaser not found; install GoReleaser v2 to build a snapshot" >&2; exit 1; }
+	goreleaser release --snapshot --clean
 
 clean:
 	rm -rf bin coverage.out

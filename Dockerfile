@@ -35,6 +35,13 @@ RUN CGO_ENABLED=0 go build \
 
 FROM alpine:3.22
 
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="Huginn Nest" \
+      org.opencontainers.image.description="Self-hosted, single-binary, Discord-like community server for the Huginn network." \
+      org.opencontainers.image.source="https://github.com/n45037/huginn-nest" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S nest \
     && adduser -S -G nest -H -h /app nest \

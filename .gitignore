@@ -18,6 +18,7 @@
 *.test
 coverage.out
 /golangci-lint
+/dist/
 
 # OS noise
 .DS_Store

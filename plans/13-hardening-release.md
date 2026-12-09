@@ -31,7 +31,7 @@ Read first: `docs/PLAN.md` §10 and §14, `docs/security.md`,
     gateway payload limits, and absence of outbound fetches.
   - Add regression tests for headers, oversized bodies, and traversal-safe
     uploads.
-- [ ] Task 4 — release workflow
+- [x] Task 4 — release workflow
   - `.goreleaser.yaml` for linux/darwin/windows amd64/arm64 with version
     ldflags, archives, checksums, and changelog.
   - Tag-triggered release workflow that runs `make check` and GoReleaser;

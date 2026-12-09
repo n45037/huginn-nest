@@ -1,0 +1,62 @@
+version: 2
+
+project_name: huginn-nest
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: nest
+    main: ./cmd/nest
+    binary: nest
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/huginn/huginn-nest/internal/version.Version={{ .Version }}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  draft: false
+  prerelease: auto
+  footer: |
+    **Full Changelog:** https://github.com/n45037/huginn-nest/compare/{{ .PreviousTag }}...{{ .Tag }}
+
+    The vendored protocol snapshot and `SPEC_VERSION` are included in the source tree.
