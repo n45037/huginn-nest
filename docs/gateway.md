@@ -1,7 +1,8 @@
 # Gateway — Huginn Nest
 
-Status: N04 lifecycle plus N05 message, N06 member, N07 role/permission, and
-N08 attachment/reaction dispatches, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N04 lifecycle plus N05 message, N06 member, N07 role/permission,
+N08 attachment/reaction, and N09 retention dispatches, pinned to
+`huginn-protocol` `1.0.0-rc.1`.
 Normative sources: `spec/docs/gateway.md`, `spec/docs/events.md`,
 `spec/docs/errors.md`, `spec/asyncapi/gateway.v1.yaml`, and the JSON Schemas in
 `spec/schemas/gateway/`.
@@ -176,9 +177,9 @@ The first event source in N04 is `presence.update`:
 
 N05 adds `message.create`, `message.update`, and `message.delete` dispatches
 from the message REST handlers. N06 adds `member.add` and `member.update`; N07
-adds role events; N08 adds `reaction.add` and `reaction.remove`. Room, channel,
-typing, and voice dispatches are not emitted yet. The hub exposes `Publish` and
-`PublishToUser` for the chunks that add them.
+adds role events; N08 adds `reaction.add` and `reaction.remove`; N09 adds
+`messages.pruned`. Room, channel, typing, and voice dispatches are not emitted
+yet. The hub exposes `Publish` and `PublishToUser` for the chunks that add them.
 
 ## Reaction events
 
@@ -208,6 +209,36 @@ typing, and voice dispatches are not emitted yet. The hub exposes `Publish` and
   them.
 - Attachment changes travel inside message events; there is no standalone
   attachment event.
+
+## Retention events
+
+`messages.pruned` is channel-scoped and emitted at most once per affected
+channel per eviction batch:
+
+```json
+{
+  "op": "DISPATCH",
+  "seq": 12,
+  "d": {
+    "event": "messages.pruned",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "before_message_id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "deleted_count": 3
+    }
+  }
+}
+```
+
+- `before_message_id` is the oldest surviving message in the channel after the
+  batch, or `null` when the channel is empty. Clients delete cached messages
+  older than that boundary; `null` clears the channel cache.
+- `deleted_count` is at least 1; no event is emitted for an empty batch.
+- Events are published by the retention worker after the eviction transaction
+  commits, through the same `VIEW_CHANNEL` audience and replay checks as other
+  channel events.
+- The planning label `MESSAGES_PRUNED` is not a wire event name.
+- No events are emitted while retention is disabled. See `docs/retention.md`.
 
 ## Member events
 
@@ -303,8 +334,9 @@ HUGINN_GATEWAY_CONNECTION_RATE_PER_MINUTE
 - Write deadlines bound stalled peers.
 - Tokens and resume tokens are never logged. Only session IDs, request IDs, and
   event names appear in gateway diagnostics.
-- Authorization is still enforced on REST. N05 must authorize channel-scoped
-  events at enqueue and replay time; N04 only publishes nest-scoped presence.
+- Authorization is still enforced on REST. N05 authorizes channel-scoped
+  events at enqueue and replay time; N09 eviction events use the same audience
+  check. N04 only publishes nest-scoped presence.
 - Origin checking is currently permissive because the desktop client is not a
   browser. A web client deployment must add an origin allowlist at the proxy or
   in the WebSocket adapter.

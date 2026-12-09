@@ -1,6 +1,6 @@
 # N09 — Message retention and disk management
 
-Status: in progress
+Status: complete
 Goal: add the global, owner-controlled message retention cap, keep the stored
 message count transactional, evict oldest messages asynchronously in batches,
 emit one `messages.pruned` gateway event per channel per batch, queue evicted
@@ -85,7 +85,7 @@ Nest retention operations in `spec/openapi/nest.v1.yaml`.
   - Tests: defaults, owner/non-owner, partial update, invalid combinations,
     status shape, enable signal, create-message signal, shutdown.
 
-- [ ] **Task 4 — Docs, verification, and hand-off.**
+- [x] **Task 4 — Docs, verification, and hand-off.**
   - Add `docs/retention.md`; update messages/gateway/architecture/security/
     deployment/README/PLAN/PROGRESS and the chunk index.
   - Run `make check`, `go test -race ./...`, `make spec-check`,

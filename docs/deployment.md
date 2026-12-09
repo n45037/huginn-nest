@@ -36,7 +36,7 @@ data/
   nest.db-shm          shared-memory index while the server runs
   nest_ed25519.key     nest identity key, PKCS#8 DER, mode 0600
   auth_ed25519.key     access-token signing key, PKCS#8 DER, mode 0600
-  attachments/         future attachment storage
+  attachments/         attachment files, opaque names, mode 0600
 ```
 
 Back up the whole directory. Never commit it, copy it into the image, or expose
@@ -134,7 +134,8 @@ action, never part of a request.
 starts. On an existing N02 nest, `0003` promotes the earliest account to owner.
 The first start of a fresh nest creates the default `Welcome` room with
 `general` (text) and `General` (voice) channels once; deleting them does not
-recreate them.
+recreate them. `0008_retention` seeds retention settings and backfills the
+message count before adding the insert/delete triggers.
 
 ## TLS and reverse proxy
 
@@ -192,6 +193,13 @@ Requirements:
   resume window, and frame size. The reverse proxy must forward WebSocket
   upgrades on `/gateway/v1`; sessions are closed with `4011` on SIGTERM. See
   `docs/gateway.md`.
+- Retention: off by default. The owner enables a global message cap through
+  `PATCH /api/v1/nest/retention`; there is no TOML or environment setting.
+  Eviction is asynchronous, deletes oldest messages first in batches, queues
+  attachment files, emits `messages.pruned`, and runs incremental vacuum plus a
+  WAL checkpoint after deleting. The limit is soft, not a security boundary.
+  Monitor `/api/v1/nest/retention` and the logs for lag and for warnings that
+  inserts are outpacing eviction. See `docs/retention.md`.
 
 ## Production checklist
 
@@ -203,10 +211,16 @@ Requirements:
 - [ ] Review the default `@everyone` role permissions and create custom roles
       before inviting members.
 - [ ] Budget disk for SQLite plus `data/attachments`, and include both in
-      backups. Monitor the cleanup queue if uploads are frequent.
+      backups. Monitor the cleanup queue if uploads are frequent. If retention
+      is enabled, monitor the retention count and lag; SQLite reclaims pages
+      incrementally but does not necessarily shrink the file.
+- [ ] Decide whether retention should be enabled and set a cap that matches the
+      community's backup and disk budget before inviting members.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
 - [ ] Schedule encrypted backups of the data directory and test a restore.
 - [ ] Back up before every upgrade; confirm migrations applied cleanly.
-- [ ] Monitor disk space; future retention and attachment chunks reclaim it.
+- [ ] Monitor disk space; retention and the attachment cleanup worker reclaim
+      storage, but SQLite free pages are reused rather than always returned to
+      the filesystem.
 - [ ] Confirm no `.env`, `nest.toml`, database, or key file is committed.

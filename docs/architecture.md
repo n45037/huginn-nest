@@ -17,7 +17,8 @@ reverse proxy (TLS)
 nest binary (Fiber)
   |-- middleware: request ID/spec version, request log, recover, auth rate limits
   |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05),
-  |   members/invites (N06), roles/permissions (N07), attachments/reactions (N08)
+  |   members/invites (N06), roles/permissions (N07), attachments/reactions (N08),
+  |   retention settings (N09)
   |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
   |-- permissions resolver: roles, hierarchy, overwrites (N07)
@@ -31,7 +32,7 @@ nest binary (Fiber)
 data/nest.db (SQLite, WAL, incremental auto-vacuum)
 data/nest_ed25519.key
 data/auth_ed25519.key
-data/attachments/ (later)
+data/attachments/ (opaque attachment files)
 ```
 
 ## Packages
@@ -46,6 +47,7 @@ data/attachments/ (later)
 | `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence, member/role/reaction events, channel audiences |
 | `internal/invite` | Invite code generation and SHA-256 hashing |
 | `internal/attachments` | Opaque attachment storage, upload validation, and the file-deletion worker |
+| `internal/retention` | Retention settings validation and the asynchronous eviction/disk-reclamation worker |
 | `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -56,9 +58,9 @@ data/attachments/ (later)
 | `migrations` | Embedded forward-only SQL |
 | `spec` | Pinned `huginn-protocol` snapshot |
 
-Later chunks fill in `internal/retention`, `internal/attachments`,
-`internal/media`, and `internal/lua` as described in `docs/PLAN.md`.
-`internal/domain` and `internal/permissions` grow with roles and moderation.
+Later chunks fill in `internal/media` and `internal/lua` as described in
+`docs/PLAN.md`. `internal/domain` and `internal/permissions` grow with
+moderation.
 
 ## Boundaries
 
@@ -79,7 +81,8 @@ Later chunks fill in `internal/retention`, `internal/attachments`,
   deletion queue rows share a transaction. A separate cleanup worker drains the
   queue and prunes unattached uploads.
 - Retention and attachment cleanup are separate goroutines with explicit
-  shutdown.
+  shutdown. Eviction only deletes rows and queues file keys; reclamation runs
+  `incremental_vacuum` and a WAL checkpoint in the worker.
 - The SFU stays behind an interface so it can be split into another process
   later.
 
@@ -154,8 +157,18 @@ N08 adds:
 - `pending_file_deletions`: storage key, attempts, next attempt time, and
   timestamp for the retry worker.
 
+N09 adds:
+
+- `nest_settings`: key/value table seeded with `retention.enabled`,
+  `retention.max_messages`, `retention.batch_size`, and
+  `retention.check_interval_ms`.
+- `nest_stats.message_count` triggers on message insert and delete, so the
+  counter includes cascading channel deletes. The migration backfills the count.
+- Retention status reuses `nest_stats.last_eviction_at` and
+  `last_reconcile_at`; the HTTP field for the latter is `last_reconciled_at`.
+
 Later migrations add bans, read states, the general audit read surface, and
-settings.
+settings beyond retention.
 
 ## Storage and lifecycle
 
@@ -168,9 +181,14 @@ settings.
   traffic. They are forward-only; rollback is restoring a backup.
 - `serve` starts the store, migrations, nest identity, keys, auth service,
   community defaults, member service, role service, permission resolver,
-  attachment storage, cleanup worker, gateway hub, and HTTP listener. Shutdown
-  order is: stop accepting requests, close gateway sessions with `4011`, stop
-  the cleanup worker, then close the database.
+  attachment storage, cleanup worker, retention worker, gateway hub, and HTTP
+  listener. Shutdown order is: stop accepting requests, close gateway sessions
+  with `4011`, stop the cleanup and retention workers, then close the database.
+- The retention worker reconciles the count at startup, drains when enabled, and
+  wakes on an interval or a non-blocking insert signal. Its settings are read
+  from `nest_settings` on every pass.
+- The SQLite DSN uses `_txlock=immediate` so read-then-write transactions such as
+  eviction cannot fail on a deferred-to-immediate lock upgrade.
 - `/healthz` is liveness; `/readyz` pings SQLite and returns 503 on failure.
 
 ## Versioning and compatibility

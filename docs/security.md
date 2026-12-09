@@ -64,6 +64,9 @@ protecting a fully compromised host.
   `MANAGE_ROLES`.
 - Hidden channels look absent (`404`) and are omitted from list responses. Their
   messages and events are not delivered.
+- Retention settings are owner-only. Any other authenticated member receives
+  `403 forbidden` on `GET` or `PATCH /api/v1/nest/retention`; this is an
+  `is_owner` check, not a permission bit.
 - Role create/update/delete and CLI role assignment write `audit_log` rows.
   There is no audit API in the pinned contract.
 - Moderation endpoints (kick/ban/timeout) and `member.remove` are not
@@ -126,9 +129,18 @@ protecting a fully compromised host.
 ## Retention and storage reclamation
 
 - Retention is owner-controlled and off by default.
-- Eviction is asynchronous and never blocks message inserts.
-- Attachment deletion is queued and retried with backoff.
+- Eviction is asynchronous and never blocks message inserts. The insert path
+  only sends a coalesced, non-blocking wake signal.
+- Settings updates validate the merged configuration and persist all fields in
+  one transaction, so an invalid `PATCH` cannot partially apply.
+- Eviction runs in batches inside a transaction; the worker stops when the
+  setting is disabled or the stored count reaches the cap.
+- Attachment deletion is queued and retried with backoff. Eviction never unlinks
+  a file inline.
+- Disk reclamation (`incremental_vacuum` plus a WAL checkpoint) runs only in the
+  retention worker, never in a request path.
 - `VACUUM` is an explicit admin action, never part of a request path.
+- The worker logs counts and lag but never message contents or storage keys.
 
 ## Outbound requests
 

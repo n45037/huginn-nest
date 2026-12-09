@@ -5,16 +5,16 @@ written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
 and (later) voice, video, and Lua scripting.
 
-**Status:** N08 attachments and reactions complete. The binary serves health,
-readiness, nest info, the well-known document, the v1 auth flow, invite-only
-registration, room/channel CRUD, member list/lookup/nickname, role CRUD,
-channel messages, attachment upload/download, reactions, and the WebSocket
-gateway at `/gateway/v1` with heartbeats, resume, presence, member/role/reaction
-dispatches, and channel-audience filtering. SQLite, the nest identity and auth
-signing keys, default community bootstrap, Docker packaging, and CI work. The
-vendored protocol snapshot is pinned at `1.0.0-rc.1`. Kick/ban/timeout endpoints
-and role assignment over HTTP are not in the pinned contract; role assignment is
-an operator command.
+**Status:** N09 message retention and disk management complete. The binary serves
+health, readiness, nest info, the well-known document, the v1 auth flow,
+invite-only registration, room/channel CRUD, member list/lookup/nickname, role
+CRUD, channel messages, attachment upload/download, reactions, owner-only
+retention settings, and the WebSocket gateway at `/gateway/v1` with heartbeats,
+resume, presence, member/role/reaction/prune dispatches, and channel-audience
+filtering. SQLite, the nest identity and auth signing keys, default community
+bootstrap, Docker packaging, and CI work. The vendored protocol snapshot is
+pinned at `1.0.0-rc.1`. Kick/ban/timeout endpoints and role assignment over HTTP
+are not in the pinned contract; role assignment is an operator command.
 
 ## Quick start
 
@@ -77,6 +77,7 @@ TOML values.
 | POST | `/api/v1/channels/{channel_id}/attachments` | Upload a file |
 | GET | `/api/v1/attachments/{attachment_id}` | Download a file with bearer auth |
 | PUT/DELETE | `/api/v1/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me` | Add or remove your reaction |
+| GET/PATCH | `/api/v1/nest/retention` | Read or update owner-only message retention |
 
 Invite management and member role assignment are not in the pinned
 `1.0.0-rc.1` contract. Use the local operator commands instead of inventing
@@ -120,6 +121,7 @@ internal/domain/    Fiber-free rooms, channels, messages, members, and roles
 internal/gateway/   WebSocket hub, sessions, heartbeat, resume, presence, events, audiences
 internal/invite/    Invite code generation and hashing
 internal/attachments/ Opaque file storage, upload validation, cleanup worker
+internal/retention/ Retention settings service and async eviction worker
 internal/permissions/ v1 permission bits, effective resolver, hierarchy, overwrites
 internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
@@ -151,8 +153,9 @@ this repo must not invent wire fields, opcodes, or events.
 See `docs/auth.md` for the identity flow, `docs/gateway.md` for the WebSocket
 lifecycle, `docs/messages.md` for messaging, `docs/members.md` for invites and
 members, `docs/roles.md` for roles and permissions, `docs/attachments.md` for
-files and reactions, `docs/security.md` for the full model, and
-`docs/deployment.md` for backups, upgrades, and TLS.
+files and reactions, `docs/retention.md` for message eviction and disk
+reclamation, `docs/security.md` for the full model, and `docs/deployment.md` for
+backups, upgrades, and TLS.
 
 ## License
 

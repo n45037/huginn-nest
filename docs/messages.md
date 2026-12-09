@@ -1,6 +1,6 @@
 # Messages — Huginn Nest
 
-Status: N05 messaging plus N08 attachments and reactions, pinned to
+Status: N05 messaging plus N08 attachments/reactions and N09 retention, pinned to
 `huginn-protocol` `1.0.0-rc.1`.
 Normative sources: `spec/docs/messages.md`, the message operations in
 `spec/openapi/nest.v1.yaml`, `spec/schemas/nest/message*.yaml`, and
@@ -153,6 +153,24 @@ add and remove the authenticated member's reaction.
   attachment files are queued for asynchronous deletion.
 - Replies keep a dangling `reply_to`; clients render “original message deleted”.
 
+## Retention
+
+An owner may enable a global message cap through
+`GET/PATCH /api/v1/nest/retention`. Retention is off by default and evicts the
+oldest messages across all channels in asynchronous batches.
+
+- Eviction order is `(created_at, id)`; the cap is soft and may briefly exceed
+  `max_messages` by one batch.
+- A successful new message signals the worker without delaying the response. An
+  idempotent nonce replay does not signal.
+- Eviction cascades to mentions, reactions, and attachment rows; attachment
+  files enter `pending_file_deletions` for the cleanup worker.
+- Each affected channel receives one `messages.pruned` event per batch with the
+  oldest surviving message ID, or `null` when the channel is empty.
+- Cursors pointing at evicted messages return `400 invalid_cursor`, as they do
+  for any missing message.
+- See `docs/retention.md` for the settings, API, and disk-reclamation rules.
+
 ## Gateway events
 
 After a committed mutation the nest publishes:
@@ -164,6 +182,7 @@ After a committed mutation the nest publishes:
 | `message.delete` | `{channel_id, message_id}` |
 | `reaction.add` | `{channel_id, message_id, user_id, emoji, count}` |
 | `reaction.remove` | `{channel_id, message_id, user_id, emoji, count}` |
+| `messages.pruned` | `{channel_id, before_message_id, deleted_count}` |
 
 - No event is published for an idempotent nonce replay, an absent delete, or an
   unchanged reaction.
@@ -176,7 +195,11 @@ After a committed mutation the nest publishes:
   removal. Clients set `me` from `user_id`.
 - Attachments travel inside message events; v1 has no standalone attachment
   event.
-- Typing and retention-prune events are not emitted yet.
+- `messages.pruned` is emitted by the retention worker, not by a REST handler,
+  after an eviction batch commits. It is channel-scoped, carries the oldest
+  surviving boundary (or `null`), and is never emitted while retention is
+  disabled.
+- Typing events are not emitted yet.
 - Users who have never connected have no gateway stream; they refetch through
   REST.
 

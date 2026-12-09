@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N08 attachments and reactions complete
+Status: N09 message retention and disk management complete
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -149,15 +149,14 @@ Rules:
 
 Retention is a global, owner-controlled cap on total messages in the nest. It is off by default.
 
-Configuration in `nest_settings`:
+Runtime configuration in `nest_settings` (not TOML):
 
-```toml
-[retention]
-enabled = false
-max_messages = 100000
-batch_size = 1000
-check_interval = "30s"
-```
+| Key | Default |
+|---|---|
+| `enabled` | `false` |
+| `max_messages` | `100000` |
+| `batch_size` | `1000` |
+| `check_interval_ms` | `30000` |
 
 Semantics:
 
@@ -168,8 +167,9 @@ Semantics:
 - Insert/delete updates `nest_stats.message_count` in the same transaction.
 - A successful insert that crosses the limit sends a non-blocking signal to the worker.
 - The worker deletes in batches with hysteresis, then runs `incremental_vacuum` and periodically truncates the WAL.
+- Each batch is capped at `min(batch_size, count - max_messages)`, so the final drain does not overshoot below the cap.
 - Attachment files are queued in `pending_file_deletions`; the cleanup worker retries with backoff. Manual deletes use the same queue.
-- Eviction emits one `MESSAGES_PRUNED` gateway event per affected channel per batch: `{channel_id, before_message_id, deleted_count}`. A null `before_message_id` means clear the channel cache.
+- Eviction emits one `messages.pruned` gateway event per affected channel per batch: `{channel_id, before_message_id, deleted_count}`. A null `before_message_id` means clear the channel cache. The planning label `MESSAGES_PRUNED` is not a wire value.
 - Metrics: message count, evicted count, retention lag, last run time. Warn when inserts outpace eviction.
 - `auto_vacuum=INCREMENTAL` must be set when the database is first created. Enabling it later requires a one-time `VACUUM`.
 - `VACUUM` is an explicit admin action, never part of the request path.
@@ -243,7 +243,7 @@ Video (N11):
 | N06 Invites and members | complete | `plans/06-invites-members.md` |
 | N07 Roles, permissions, moderation | complete (kick/ban/timeout blocked) | `plans/07-roles-permissions.md` |
 | N08 Attachments and reactions | complete | `plans/08-attachments-reactions.md` |
-| N09 Message retention and disk management | in progress | `plans/09-retention.md` |
+| N09 Message retention and disk management | complete | `plans/09-retention.md` |
 | N10 Voice signaling and SFU | not started | `plans/10-voice.md` (not materialized) |
 | N11 Video and screen share | not started | `plans/11-video.md` (not materialized) |
 | N12 Lua runtime | not started | `plans/12-lua.md` (not materialized) |
@@ -303,7 +303,8 @@ Create ADRs in `docs/adr/` for:
 - N06 invites and members is complete: hashed invite codes with expiry/uses/revocation, invite-only registration, the member list/get/nickname API, and `member.add`/`member.update` gateway events.
 - N07 roles and permissions is complete: the `@everyone` role, role CRUD, hierarchy, effective permission resolution, channel overwrites, channel visibility, gateway audience filtering, and operator role assignment. Kick/ban/timeout and `member.remove` are blocked by missing contract endpoints and are recorded gaps.
 - N08 attachments and reactions is complete: 25 MiB multipart uploads, authenticated downloads, message attachment IDs, reaction add/remove with counts, `reaction.*` events, and the async file-deletion/prune worker.
-- Git repository is initialized and `origin/main` is synced through N08; CI run `48258836682` passed.
+- N09 message retention and disk management is complete: transactional message counting, owner-only runtime settings API, asynchronous oldest-first eviction with per-channel `messages.pruned` events, attachment-queue integration, and incremental-vacuum/WAL reclamation.
+- Git repository is initialized; N08 is pushed to `origin/main` (CI run `48258836682` passed). N09 is committed locally on `main` and is pending push at the end of the session.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/08-attachments-reactions.md` are complete.
-- Start at N09 (message retention and disk management): materialize `plans/09-retention.md` before coding.
+- `plans/01-foundation.md` through `plans/09-retention.md` are complete.
+- Start at N10 (voice signaling and SFU): materialize `plans/10-voice.md` before coding.
