@@ -239,6 +239,14 @@ Requirements:
   resume window, and frame size. The reverse proxy must forward WebSocket
   upgrades on `/gateway/v1`; sessions are closed with `4011` on SIGTERM. See
   `docs/gateway.md`.
+- Lua: off by default. Enable `[lua]` or `HUGINN_LUA_ENABLED=true` only if you
+  intend to run owner-installed scripts. Manage them with `nest lua add`,
+  `list`, `enable`, `disable`, `logs`, and `remove` on the same host and data
+  directory as the server. Every invocation runs in a disposable child process
+  with no environment, filesystem, or network access; the script acts as its
+  owner and inherits that account's live permissions. Changes are picked up
+  without a restart. Review scripts before installing them; `timeout_ms` and
+  `memory_mb` bound each run. See `docs/lua.md`.
 - Retention: off by default. The owner enables a global message cap through
   `PATCH /api/v1/nest/retention`; there is no TOML or environment setting.
   Eviction is asynchronous, deletes oldest messages first in batches, queues
@@ -256,6 +264,8 @@ Requirements:
       the nest, and keep the code out of logs and chat history.
 - [ ] Review the default `@everyone` role permissions and create custom roles
       before inviting members.
+- [ ] Leave Lua disabled unless you are installing reviewed scripts; set
+      conservative `timeout_ms` and `memory_mb` values when it is enabled.
 - [ ] Budget disk for SQLite plus `data/attachments`, and include both in
       backups. Monitor the cleanup queue if uploads are frequent. If retention
       is enabled, monitor the retention count and lag; SQLite reclaims pages

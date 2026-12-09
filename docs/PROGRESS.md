@@ -1,166 +1,165 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-09 by OpenCode (N11 video and screen share)
+Updated: 2026-12-09 by OpenCode (N12 Lua runtime)
 
 ## Hand-off
 
-- **Last session:** 2026-12-09 — completed N11 end to end.
-- **Current chunk:** N11 — Video and screen share. **Status: complete.** Do not
-  start N12 in this session.
-- **Next chunk:** N12 — Lua runtime. `plans/12-lua.md` is not materialized yet;
-  materialize it from the master plan before coding. N11 left the media path
-  complete for VP8/VP9 camera and screen sources; N12 is independent of media.
+- **Last session:** 2026-12-09 — completed N12 end to end.
+- **Current chunk:** N12 — Lua runtime. **Status: complete.** Do not start N13 in
+  this session.
+- **Next chunk:** N13 — Hardening and release. `plans/13-hardening-release.md` is
+  not materialized yet; materialize it from the master plan before coding. N13
+  owns metrics, backup/restore, integrity checks, security review, and release
+  packaging. The Lua gaps below are v1 scope, not N12 leftovers.
 - **Build/test:** `make check` is green (go vet, golangci-lint with 0 issues,
   `go test ./...`, build). `go test -race ./...` is green. `make spec-check`
-  passes against `1.0.0-rc.1` (99 golden, 94 invalid, 93 schemas, manifest
-  verified). `git diff --check` is clean. `docker build -t huginn-nest:n11 .`
-  succeeds. A real-binary smoke test passed feature flags, VP8/VP9 policy,
-  `self_video`/`self_stream`, roster, and leave; a second run verified that
-  `video_enabled=false` advertises `features.video=false` while media/voice stay
-  true.
+  passes against `1.0.0-rc.1`. `git diff --check` is clean.
+  `docker build -t huginn-nest:n12 .` succeeds, and a container run with
+  `HUGINN_LUA_ENABLED=true` reports ready and advertises `features.lua=true`. A
+  real-binary smoke test registered an owner, installed and enabled a script,
+  observed `on_message` and `on_command` replies, read logs, disabled the
+  script, and confirmed no further replies.
 - **What works:**
-  - All N01–N10 behavior remains.
-  - Video configuration: `[media].video_enabled` and
-    `HUGINN_MEDIA_VIDEO_ENABLED`, default `true`. When media is on and video is
-    on, `features.video` is true and `media.video_codecs` is `["vp8","vp9"]`;
-    turning video off advertises `[]` and marks the flag false.
-  - Pion media engine: VP8 and VP9 with standard payload types, RTX, and
-    `goog-remb`/`nack`/`nack pli`/`ccm fir` feedback. H.264 is not advertised.
-  - SDP classification accepts audio+VP8/VP9 offers, rejects video-only or
-    unsupported-video offers with non-fatal `unsupported_media`, and keeps
-    audio working when a video section is unusable.
-  - `internal/media` SFU video path:
-    - Receives camera, screen-share, and simulcast video from valid VP8/VP9
-      tracks. Simulcast layers are grouped by transceiver `mid`; a separate
-      m-line is a separate source.
-    - Creates one outgoing `TrackLocalStaticRTP` per publisher source per
-      subscriber, negotiates it like audio, and attaches existing sources to
-      late subscribers.
-    - Forwards one selected layer per subscriber. Sequence numbers are rewritten
-      per subscriber; timestamps stay continuous across a layer switch and
-      same-frame packets keep equal timestamps. Incoming header extensions are
-      dropped and the outgoing sender interceptors add the negotiated
-      congestion-control extension.
-    - Layer selection defaults to the highest layer. REMB from a subscriber's
-      video sender lowers or raises the target layer with hysteresis
-      (`<350k -> q`, `<1M -> h`, otherwise `f`; upgrades need 420k/1.2M). The
-      selection is per subscriber and per source.
-    - Keyframe requests: PLI/FIR from a subscriber is translated to a
-      rate-limited PLI for the publisher's selected layer; a layer switch also
-      requests a keyframe. Requests are limited to one per source per second.
-    - `STREAM` is checked at packet time. A publisher without it has video
-      drained and never forwarded; losing it stops video immediately, clears
-      `self_video`/`self_stream`, and emits one `voice.state`; regaining it
-      resumes forwarding without a rejoin.
-    - Audio mute/deafen do not affect video: self-deaf, server-deaf, and
-      server-muted participants still receive or publish video.
-    - Leave, move, family disconnect, reconciler end, and shutdown remove all
-      subscriber tracks and close the participant.
-  - Tests (headless Pion, loopback):
-    - Camera forwarding, separate screen-share source, late subscriber,
-      simulcast layer existence, default highest layer, REMB down/up switch,
-      per-subscriber independence, two-publisher fan-out, sequence/timestamp
-      continuity, hysteresis, PLI rate limiting, `STREAM` gating, live
-      permission loss/regain, state clearing, mute/deafen independence, leave,
-      and shutdown cleanup.
-  - Docs: new `docs/video.md`; updated `docs/voice.md`, architecture, security,
-    deployment, README, PLAN, `nest.example.toml`, and `.env.example`.
+  - All N01–N11 behavior remains.
+  - Optional `[lua]` config (`enabled`, `timeout_ms`, `memory_mb`), environment
+    overrides, validation, and `features.lua` in the well-known and nest-info
+    documents. Default is disabled.
+  - Migration `0009_lua`: scripts, per-script storage, per-script logs, and the
+    `lua.revision` settings counter. Script and log IDs use `scr_`/`lgl_`.
+  - Operator lifecycle: `nest lua add` (validates/compiles in a dry-run
+    sandbox, discovers hooks and commands), `list`, `enable`, `disable`,
+    `logs`, and `remove`. `--owner` defaults to the first owner account.
+  - Sandbox: one short-lived `nest lua-worker` child per invocation with an
+    empty environment; base/table/string/math only; `os`, `io`, `package`,
+    `debug`, `coroutine`, `channel`, `require`, `dofile`, `loadfile`, `load`,
+    `loadstring`, `getfenv`, `setfenv`, `collectgarbage`, `module`, and
+    `newproxy` are absent. `print` becomes an info log.
+  - Limits: 500 ms default wall clock, 32 MiB default heap watchdog (child exit
+    code 3), 50 host calls, 100 logs, 64 KiB storage per script (8 KiB per
+    value), 256 KiB source, 64 scripts, 8 scripts per event, 256-event queue,
+    60 script messages per minute per script.
+  - `huginn` module: `send_message`, `reply`, `get_member`, `register_command`,
+    `storage_get`, `storage_set`, and `log`. Host calls are JSON-line RPC and
+    are re-checked in the parent.
+  - Hooks: `on_message`, `on_command`, `on_member_join`, `on_member_leave`
+    (reserved), and `on_voice_state`. Message and voice hooks require the script
+    owner's live `VIEW_CHANNEL`; script messages require the owner's live
+    `SEND_MESSAGES` and are authored by the owner.
+  - Live reload: every lifecycle change bumps `lua.revision`; the running nest
+    checks it before each event and rebuilds scripts/commands without a restart.
+  - Script messages publish ordinary `message.create` dispatches and notify
+    retention. They do not re-enter Lua hooks.
+  - Docs: new `docs/lua.md`; updated README, architecture, security, deployment,
+    PLAN, example config, and `.env.example`.
 - **What is stubbed/broken:**
-  - v1 has no client subscription message, layer preference, or bandwidth hint
-    in `VOICE_SIGNAL`. Layer selection is server-side and REMB-driven only.
-  - v1 has no per-track source metadata. Camera and screen share are separate
-    forwarded sources but cannot be labeled as such in `voice.state`.
-  - There is no layer-liveness timeout. If a publisher stops sending one
-    simulcast layer without renegotiating, the last-known layer set remains.
-  - H.264 is not advertised in this build.
-  - Video/audio metrics (packets, jitter, loss, selected layer) remain a gap for
-    N13; only lifecycle/failure logs exist.
+  - The pinned protocol has no Lua admin API, script schema, or command
+    discovery. Lifecycle is CLI-only and commands cannot be discovered by
+    clients; `on_command` is parsed from `!name args` message text.
+  - gopher-lua v1.1.2 has no instruction-count hook and no `utf8` library.
+    Wall-clock plus memory limits replace the instruction budget; `utf8` is not
+    available to scripts.
+  - `on_member_leave` has no producer because the nest has no member-leave or
+    `member.remove` flow. The hook and runtime API are wired for the future.
+  - The memory watchdog samples heap usage every 25 ms; a very fast allocation
+    can reach the OS limit before the sample. The child boundary protects the
+    nest, not the child itself.
+  - No sandbox pool: every hook invocation starts a process. Lua is opt-in and
+    the queue drops events when full.
+  - Scripts cannot send embeds or attachments; only text.
   - Earlier gaps remain: kick/ban/timeout, `member.remove`, role assignment over
-    HTTP, user profile update/lookup, read states, typing, thumbnails, standalone
-    reaction list, persisted gateway sequences, trusted-proxy config, audit
-    retention, and TURN credential refresh during a long session.
-- **Next task:** materialize `plans/12-lua.md` from the master plan, then start
-  N12 task 1. Do not add video wire fields or a subscription opcode; the pinned
-  v1 contract does not define them.
+    HTTP, user profile update/lookup, read states, typing, thumbnails,
+    standalone reaction list, persisted gateway sequences, trusted-proxy
+    config, audit retention, and TURN credential refresh during a long session.
+- **Next task:** materialize `plans/13-hardening-release.md` from the master plan,
+  then start N13 task 1. Do not add a Lua wire surface in N13; the pinned v1
+  contract does not define one.
 - **Traps:**
-  - Migration order is `0001_init` … `0008_retention`. N11 adds no migration.
-    Never edit an applied migration.
+  - Migration order is `0001_init` … `0009_lua`. Never edit an applied
+    migration.
   - Keep `_txlock=immediate` in the SQLite DSN, the unconditional message-count
-    triggers, and the retention/attachment worker shutdown ordering from N09.
-  - Fiber route parameters may alias a reusable request buffer. `media.Join`
-    clones `channelID` and `familyID` before storing them; do not remove those
-    clones.
-  - `media.Signal` has a custom `UnmarshalJSON` with an unexported
-    `candidateSet`. An absent candidate and `candidate: null` are different.
-  - Pion's `OnNegotiationNeeded` is deliberately not wired. Server offers are
-    triggered only by track set changes (`addSubscriberTrack`,
-    `addSubscriberVideoTrack`, `removePublisherTracks`, first answer sync).
-    Wiring it back causes an offer loop.
-  - `TrackLocalStaticRTP.WriteRTP` rewrites SSRC/payload type per binding; write
-    the same audio packet to every subscriber and apply mute/deafen before
-    writing. Video packets are rewritten per subscriber instead.
-  - The server is the impolite peer. A client offer while a server offer is
-    outstanding returns `negotiation_conflict` and is ignored.
-  - `media.Moderate` requires `MUTE_MEMBERS` for `server_mute` and
-    `DEAFEN_MEMBERS` for `server_deaf`, plus strict hierarchy unless owner or
-    `ADMINISTRATOR`.
-  - `removeLocked` calls `sfu.removeParticipant` under `s.mu`; the SFU worker
-    must never call back into the media service while that lock is held.
-  - Outgoing track keys are `a:<publisher>` for audio and
-    `v:<publisher>:<source>` for video. Do not return to bare publisher IDs, or
-    audio and video removal will collide.
-  - `videoSourceKey` groups by transceiver `mid`. Do not group by RID; simulcast
-    layers share an m-line, while camera and screen share have different mids.
-  - `videoMaxRank` has intentional upgrade hysteresis (420 kbps and 1.2 Mbps).
-    Changing a threshold without updating the REMB test will fail
-    `TestVideoMaxRankHysteresis` and `TestSFUVideoSimulcastLayerSelection`.
-  - Video test peers must attach both MID and RID RTP header extensions for
-    simulcast. Without both, Pion logs `incoming SSRC failed Simulcast probing`
-    and never fires `OnTrack`.
-  - REMB must use the outgoing video track's SSRC as `SenderSSRC` for Pion to
-    route it to the sender's RTCP reader. A random sender SSRC is dropped as
-    unhandled.
-  - `streamAllowed` is both a service field and an SFU atomic flag. Update it in
-    `participantFlags`, `updateSFUFlagsLocked`, and `setStreamAllowed`; missing
-    one leaves video forwarding on after permission loss.
-  - `featuresForBuild` takes explicit `(mediaEnabled, videoEnabled)` arguments;
+    triggers, and the retention/attachment/Lua worker shutdown ordering.
+  - The sandbox worker mode is selected by `HUGINN_LUA_WORKER=1` or the hidden
+    `nest lua-worker` argument before config/DB initialization. Do not move that
+    check after configuration loading.
+  - The child environment is deliberately empty. Do not inherit `HUGINN_*`
+    secrets into the runner.
+  - Memory-limit failures are child exit code 3. Do not emit an `error` message
+    before exiting or the parent will classify it as a script error instead of
+    `ErrLimit`.
+  - Child stdout is a JSON-lines protocol. All writes go through the mutexed
+    emitter; a stray `print`/`os.Stdout` write corrupts the protocol. `print` is
+    already redirected to logs.
+  - Storage accounting counts key+value bytes. Replacement subtracts the old
+    value but not the key; a new key adds both. Keep the child and parent quota
+    math in sync.
+  - Command registration in load mode must write to the replacement registry
+    (`commandSink`), not the live one. Registering in the live map during reload
+    leaves stale commands.
+  - Script messages must not call `NotifyMessage`; they would recursively run
+    hooks. The host path publishes only.
+  - `featuresForBuild` now takes `(mediaEnabled, videoEnabled, luaEnabled)`;
     update tests when changing the signature.
-  - `classifyOfferSDP` is now a method on `sfu` because it depends on
-    `videoEnabled`; do not make it a package function again without passing the
-    flag.
-  - `make spec-check` requires the sibling `../protocol` repository or
-    `PROTOCOL_REPO`/`PROTOCOL_SNAPSHOT`. The pinned snapshot is
-    `1.0.0-rc.1`.
-  - Temporary smoke programs must be removed before committing. The N11 smoke
+  - HTTP depends on the `LuaNotifier` interface, not `*lua.Runtime`; keep the
+    fake in `auth_handlers_test.go` in sync with new methods.
+  - Media events are fan out through `voiceEventPublisher` in `cmd/nest/lua.go`;
+    `media.Service.SetPublisher` should receive that wrapper, not the raw hub.
+  - `nest lua logs` accepts the script reference before or after `--limit`
+    (`logs echo --limit 10` and `logs --limit 10 echo` both work). Keep the
+    manual pre-parse.
+  - Sandbox tests re-execute the test binary through `TestMain` and the
+    `HUGINN_LUA_WORKER=1` environment. A package that adds sandbox integration
+    tests needs the same `TestMain` shape.
+  - Temporary smoke programs must be removed before committing. The N12 smoke
     lived under `smoke_tmp/` and is gone.
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`, `git diff --check`
-  - `go test ./internal/media/ -run 'TestSFUVideo|TestRewriteVideoHeader|TestVideo' -count=1 -v`
-  - `go test ./internal/media/ -run 'TestSFUVideoMultiPeerMixedPublishers' -count=20`
-  - `go test -race ./internal/media/ -count=1`
-  - `docker build -t huginn-nest:n11 .`
-  - `docker compose up -d --build` (publishes 8080 and 50000–50100/udp)
-  - `curl -fsS localhost:8080/healthz`, `/readyz`, `/api/v1/nest`
-  - `curl -fsS localhost:8080/.well-known/huginn` and check `features.video`
+  - `go test ./internal/lua/ -count=1 -v`
+  - `go test ./cmd/nest/ -count=1 -v`
+  - `HUGINN_LUA_ENABLED=true HUGINN_DATA_DIR=./data go run ./cmd/nest serve`
+  - `nest lua add --name echo --file echo.lua --capabilities messages.read,messages.send --enable`
+  - `nest lua logs --limit 20 echo`, `nest lua disable echo`
+  - `curl -fsS localhost:8080/.well-known/huginn` and check `features.lua`
+  - `docker build -t huginn-nest:n12 .`
 - **Open questions / protocol gaps:**
-  - v1 has no subscription or layer-preference message. A future protocol
-    version could add one, but it must be capability-gated and additive.
-  - v1 has no per-track source metadata. A `source` field on `VoiceState` or a
-    track descriptor would be a protocol change, not a nest-only change.
-  - Layer liveness and an explicit "no video" state are implementation choices
-    not pinned by the schema.
+  - A future protocol version could add script admin, command discovery, and
+    hook configuration. Any such change starts in `huginn-protocol` and must be
+    capability-gated and additive.
+  - The v1 contract has no member-leave event producer; `on_member_leave` stays
+    reserved until that flow exists.
+  - Instruction accounting, a persistent sandbox worker pool, per-script CPU
+    budgets, and a UTF-8 library are implementation choices for a later pass.
+  - Scripts are single-owner; there is no shared/bot identity or per-script
+    avatar. Messages show the owner's profile.
   - The spec says a session is bound to one gateway connection, but the v1 REST
     join has no connection identifier. The family binding remains the documented
     workaround.
-  - `voice.speaking` still has no client activity input; the server derives it
-    from audio RTP arrival and a silence timer.
-  - TURN credential refresh during a long session is not defined; credentials are
-    reissued only on join.
   - Metrics names are recommended but no endpoint exists; N13 should add
-    Prometheus/OpenTelemetry for SFU packet, jitter, loss, and selected-layer
-    counts.
+    Prometheus/OpenTelemetry for Lua runs, failures, limits, queue drops, and
+    latency.
 
 ## Session log
+
+### 2026-12-09 — N12 Lua runtime
+- Materialized `plans/12-lua.md`, recorded the missing Lua protocol surface, and
+  kept lifecycle on the operator CLI.
+- Added migration `0009_lua`, store CRUD/storage/logs/revision, `[lua]` config,
+  capability/hook types, and validation helpers.
+- Added the disposable child-process sandbox, JSON-lines job/RPC protocol,
+  wall-clock and heap limits, forbidden-API stripping, and timeout/memory
+  security tests.
+- Added the runtime: revision reload, bounded event queue, hook fan-out,
+  channel-visibility checks, command registry/conflict handling, storage quota,
+  logs, and parent-side capability enforcement.
+- Added the `huginn` module, operator `nest lua` lifecycle, host message/member
+  adapters, voice event fan-out, `features.lua`, and startup/shutdown wiring.
+- Added HTTP message/member notification tests, host permission/ban/rate tests,
+  hidden-channel tests, docs/lua.md, and updates to README/architecture/security/
+  deployment/PLAN/example config.
+- Verified `make check`, race tests, `make spec-check`, `git diff --check`, a
+  Docker build/run with `features.lua`, and a real-binary
+  install/enable/reply/log/disable smoke test.
+- Commits: `28f69c9` chunk, `6d5378b` schema/store/config/types, `3221ed6`
+  sandbox, `0a9dedf` runtime/host/CLI, plus the docs and verification commit.
 
 ### 2026-12-09 — N11 video and screen share
 - Materialized `plans/11-video.md` and recorded the v1 subscription/source

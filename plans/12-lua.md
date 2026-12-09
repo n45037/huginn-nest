@@ -1,6 +1,6 @@
 # N12 — Lua runtime
 
-Status: in progress
+Status: complete
 Goal: Run owner-installed Lua scripts in a sandboxed, capability-scoped runtime
 with event hooks, a `huginn` API module, persistent per-script storage, and an
 operator lifecycle. Advertise `features.lua` when the runtime is enabled.
@@ -52,7 +52,7 @@ Recorded gaps are repeated in `docs/PROGRESS.md`.
     and `message.create` publication; member and voice event fan-out.
   - `nest lua add/list/enable/disable/logs/remove`; `features.lua`; startup and
     shutdown wiring.
-- [ ] Task 5 — security tests and docs
+- [x] Task 5 — security tests and docs
   - Forbidden APIs, infinite loop, memory bomb, capability denial, storage
     quota, command conflicts, reload, and host permission tests.
   - `docs/lua.md`; update architecture/security/deployment/README/PLAN, example

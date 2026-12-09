@@ -3,9 +3,9 @@
 A self-hosted Huginn nest: a single-binary, Discord-like community server
 written in Go with Fiber v3 and SQLite. The nest is authoritative for its own
 identity, rooms, channels, messages, permissions, moderation, gateway events,
-voice, video, and (later) Lua scripting.
+voice, video, and sandboxed Lua scripting.
 
-**Status:** N11 video and screen share complete. The binary serves health,
+**Status:** N12 Lua runtime complete. The binary serves health,
 readiness, nest info, the well-known document, the v1 auth flow, invite-only
 registration, room/channel CRUD, member list/lookup/nickname, role CRUD, channel
 messages, attachment upload/download, reactions, owner-only retention settings,
@@ -13,11 +13,13 @@ voice roster/join/update/leave/moderation, and the WebSocket gateway at
 `/gateway/v1` with heartbeats, resume, presence, member/role/reaction/prune/
 voice dispatches, channel-audience filtering, and `VOICE_SIGNAL`. Voice and video
 media are Opus/VP8/VP9 RTP through an embedded Pion v4 SFU with ICE/TURN
-configuration, simulcast layer selection, and screen-share forwarding.
-SQLite, the nest identity and auth signing keys, default community bootstrap,
-Docker packaging, and CI work. The vendored protocol snapshot is pinned at
-`1.0.0-rc.1`. Kick/ban/timeout endpoints and role assignment over HTTP are not in
-the pinned contract; role assignment is an operator command.
+configuration, simulcast layer selection, and screen-share forwarding. Lua
+scripts run opt-in in a sandboxed child process with capability-gated message,
+member, voice, command, storage, and logging hooks. SQLite, the nest identity and
+auth signing keys, default community bootstrap, Docker packaging, and CI work.
+The vendored protocol snapshot is pinned at `1.0.0-rc.1`. Kick/ban/timeout
+endpoints, role assignment over HTTP, and a Lua admin API are not in the pinned
+contract; they remain operator commands.
 
 ## Quick start
 
@@ -95,6 +97,12 @@ nest invite revoke <invite_id>
 nest member roles <user_id>
 nest member role add <user_id> <role_id>
 nest member role remove <user_id> <role_id>
+nest lua add --name <name> --file <path> [--capabilities ...] [--enable]
+nest lua list
+nest lua enable <name|id>
+nest lua disable <name|id>
+nest lua logs [--limit 50] <name|id>
+nest lua remove <name|id>
 ```
 
 ## Commands
@@ -128,6 +136,7 @@ internal/invite/    Invite code generation and hashing
 internal/attachments/ Opaque file storage, upload validation, cleanup worker
 internal/retention/ Retention settings service and async eviction worker
 internal/media/     Voice/video sessions, Pion v4 SFU, RTP forwarding, VOICE_SIGNAL
+internal/lua/       Sandboxed scripts, capabilities, hooks, storage, and command registry
 internal/permissions/ v1 permission bits, effective resolver, hierarchy, overwrites
 internal/protocol/  Wire-format helpers from the pinned snapshot
 internal/store/     SQLite pool, migrations, queries
@@ -162,6 +171,7 @@ members, `docs/roles.md` for roles and permissions, `docs/attachments.md` for
 files and reactions, `docs/retention.md` for message eviction and disk
 reclamation, `docs/voice.md` for voice sessions, ICE/TURN, and media ports,
 `docs/video.md` for video codecs, simulcast, screen share, and layer selection,
+`docs/lua.md` for the scripting sandbox and operator lifecycle,
 `docs/security.md` for the full model, and `docs/deployment.md` for backups,
 upgrades, and TLS.
 

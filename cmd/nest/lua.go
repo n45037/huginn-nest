@@ -44,7 +44,7 @@ const luaUsage = `usage:
   nest lua list
   nest lua enable <name|id>
   nest lua disable <name|id>
-  nest lua logs <name|id> [--limit 50]
+  nest lua logs [--limit 50] <name|id>
   nest lua remove <name|id>`
 
 const scriptSendLimitPerMinute = 60
@@ -278,13 +278,24 @@ func luaSetEnabled(args []string, enabled bool) int {
 }
 
 func luaLogs(args []string) int {
+	ref := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		ref = args[0]
+		args = args[1:]
+	}
 	fs := flag.NewFlagSet("nest lua logs", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	limit := fs.Int("limit", 50, "maximum log lines, 1-1000")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if fs.NArg() != 1 {
+	if ref == "" && fs.NArg() == 1 {
+		ref = fs.Arg(0)
+	} else if fs.NArg() != 0 {
+		fmt.Fprintf(os.Stderr, "nest lua logs: unexpected arguments: %v\n", fs.Args())
+		return 2
+	}
+	if ref == "" {
 		fmt.Fprintln(os.Stderr, "nest lua logs: exactly one script name or ID is required")
 		return 2
 	}
@@ -304,7 +315,7 @@ func luaLogs(args []string) int {
 	defer closeCLIStore(st)
 
 	ctx := context.Background()
-	script, err := resolveLuaScript(ctx, st, fs.Arg(0))
+	script, err := resolveLuaScript(ctx, st, ref)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "nest lua logs: %v\n", err)
 		return 1

@@ -1,6 +1,6 @@
 # PLAN.md — Huginn Nest
 
-Status: N12 Lua runtime in progress
+Status: N12 Lua runtime complete
 Updated: 2026-12-09
 Repository: `huginn-nest`
 
@@ -176,17 +176,19 @@ Semantics:
 
 A future `max_total_bytes` uses the same eviction path. Attachments dominate disk usage, so byte-based retention is a likely v1.1 feature.
 
-## 8. Lua scripting (later)
+## 8. Lua scripting
 
-Design hooks now; implement in N12 after permissions are stable.
+Implemented in N12 behind the opt-in `[lua]` configuration. The pinned v1
+contract has no Lua admin or command-discovery surface, so lifecycle is an
+operator CLI and commands are dispatched from ordinary message text.
 
-- Runtime: `gopher-lua`, sandboxed.
-- Skip `os`, `io`, `package`, `debug`; allow `base`, `table`, `string`, `math`, `utf8`.
+- Runtime: `gopher-lua` in a disposable child process with an empty environment.
+- Skip `os`, `io`, `package`, `debug`, `coroutine`, and `channel`; allow `base`, `table`, `string`, and `math`. gopher-lua v1.1.2 has no UTF-8 library.
 - Capability manifest per script: `messages.send`, `messages.read`, `members.read`, `voice.read`, `storage`.
-- Event hooks: `on_message`, `on_member_join`, `on_member_leave`, `on_voice_state`, `on_command`.
-- `huginn` module: `send_message`, `reply`, `register_command`, `get_member`, `storage_get`, `storage_set`.
-- Resource limits: instruction count, memory, wall clock, and a per-script storage quota.
-- Admin API for upload, enable/disable, logs, and capability review.
+- Event hooks: `on_message`, `on_member_join`, `on_member_leave` (reserved), `on_voice_state`, `on_command`.
+- `huginn` module: `send_message`, `reply`, `register_command`, `get_member`, `storage_get`, `storage_set`, `log`.
+- Resource limits: wall clock, memory, host calls, logs, source size, fan-out, and a per-script storage quota. Instruction accounting is a recorded gap.
+- Operator CLI for add/list/enable/disable/logs/remove and capability review. There is no HTTP admin API in the pinned contract.
 
 ## 9. Voice and video
 
@@ -247,7 +249,7 @@ Video (N11):
 | N09 Message retention and disk management | complete | `plans/09-retention.md` |
 | N10 Voice signaling and SFU | complete | `plans/10-voice.md` |
 | N11 Video and screen share | complete | `plans/11-video.md` |
-| N12 Lua runtime | in progress | `plans/12-lua.md` |
+| N12 Lua runtime | complete | `plans/12-lua.md` |
 | N13 Hardening and release | not started | `plans/13-hardening-release.md` (not materialized) |
 
 Each chunk has 3–5 tasks and must fit in one session. See `AGENTS.md` for the stop rule.
@@ -312,8 +314,14 @@ Create ADRs in `docs/adr/` for:
   `STREAM` enforcement. v1 has no client subscription or per-track source
   metadata, so selection is server-side and both sources are forwarded without
   a wire label.
-- Git repository is initialized; N01–N11 are committed on `main`.
+- N12 Lua runtime is complete: opt-in, capability-scoped scripts run in
+  disposable child processes with wall-clock and memory limits; the `huginn`
+  module exposes messages, member lookup, commands, storage, and logs; hooks
+  cover messages, commands, member joins, voice state, and a reserved leave
+  hook; operator CLI lifecycle and `features.lua` are wired. There is no wire
+  admin surface because the pinned contract defines none.
+- Git repository is initialized; N01–N12 are committed on `main`.
 - `spec/` is the verified `huginn-protocol` `1.0.0-rc.1` snapshot; `SPEC_SOURCE` records its tag, commit, and manifest hash.
-- `plans/01-foundation.md` through `plans/11-video.md` are complete.
-- Next: N12 sandboxed Lua runtime. Materialize `plans/12-lua.md` from the master
-  plan before coding.
+- `plans/01-foundation.md` through `plans/12-lua.md` are complete.
+- Next: N13 hardening and release. Materialize `plans/13-hardening-release.md`
+  from the master plan before coding.

@@ -196,10 +196,30 @@ time. Never proxy arbitrary user URLs.
 
 ## Lua sandbox (N12)
 
-- Scripts get capabilities, not ambient authority.
-- The runtime omits `os`, `io`, `package`, and `debug`.
-- Enforce instruction, memory, wall-clock, and storage quotas.
-- Admin review is required before a script is enabled.
+- Scripts get capabilities, not ambient authority. The manifest is validated at
+  install time, checked in the child, and re-checked in the parent for every
+  host call.
+- Each invocation runs in a short-lived child process with an empty environment.
+  The child opens only the base, table, string, and math libraries and removes
+  `dofile`, `loadfile`, `load`, `loadstring`, `getfenv`, `setfenv`,
+  `collectgarbage`, `module`, `require`, and `newproxy`. It never opens `os`,
+  `io`, `package`, `debug`, `coroutine`, or `channel`; there is no filesystem,
+  network, database, or key access.
+- Wall-clock, memory, host-call, log, storage, source, script-count, fan-out,
+  and queue limits are enforced as described in `docs/lua.md`. The memory
+  watchdog exits only the disposable child.
+- Script messages are authored by the script owner and require the owner's live
+  `VIEW_CHANNEL` and `SEND_MESSAGES` permissions. Bans apply immediately. Sends
+  are capped at 60 per script per minute and publish ordinary `message.create`
+  events.
+- Message and voice hooks only run when the owner can currently view the
+  channel; member hooks are nest-wide.
+- Scripts are installed and enabled only by a local operator with access to the
+  data directory. The pinned protocol has no remote admin surface.
+- `on_member_leave` is wired but has no producer until the nest has a
+  member-leave flow.
+- gopher-lua v1.1.2 has no instruction hook or UTF-8 library; wall-clock and
+  memory limits are the CPU/memory boundary, and `utf8` is unavailable.
 
 ## Logging
 

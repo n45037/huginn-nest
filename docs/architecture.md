@@ -50,6 +50,7 @@ data/attachments/ (opaque attachment files)
 | `internal/attachments` | Opaque attachment storage, upload validation, and the file-deletion worker |
 | `internal/retention` | Retention settings validation and the asynchronous eviction/disk-reclamation worker |
 | `internal/media` | Voice sessions, REST/event wire shapes, the embedded Pion v4 SFU, and `VOICE_SIGNAL` handling |
+| `internal/lua` | Sandboxed script execution, capability checks, hooks, storage, logs, and command registry |
 | `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -60,9 +61,10 @@ data/attachments/ (opaque attachment files)
 | `migrations` | Embedded forward-only SQL |
 | `spec` | Pinned `huginn-protocol` snapshot |
 
-`internal/media` owns the voice roster and the SFU; a later chunk fills in
-`internal/lua` as described in `docs/PLAN.md`. `internal/domain` and
-`internal/permissions` grow with moderation.
+`internal/media` owns the voice roster and the SFU. `internal/lua` owns script
+execution and never imports Fiber; the host adapter in `cmd/nest` performs
+script messages as the script owner and resolves the owner's permissions.
+`internal/domain` and `internal/permissions` grow with moderation.
 
 ## Boundaries
 
@@ -96,6 +98,12 @@ data/attachments/ (opaque attachment files)
 - The media reconciler is a separate goroutine with explicit shutdown. It
   re-resolves permissions and channel existence because the nest has no
   permission-change hook.
+- Lua hooks run in short-lived child processes with an empty environment. The
+  runtime queues committed events without blocking the request path, re-checks
+  capabilities and channel visibility in the parent, and reloads its script set
+  when the `lua.revision` settings counter changes. Script messages are
+  authored by the script owner and use the same permission resolver and gateway
+  publication path as REST messages.
 
 ## Request flow
 
@@ -197,9 +205,10 @@ settings beyond retention.
   traffic. They are forward-only; rollback is restoring a backup.
 - `serve` starts the store, migrations, nest identity, keys, auth service,
   community defaults, member service, role service, permission resolver,
-  attachment storage, cleanup worker, retention worker, gateway hub, and HTTP
-  listener. Shutdown order is: stop accepting requests, close gateway sessions
-  with `4011`, stop the cleanup and retention workers, then close the database.
+  attachment storage, cleanup worker, retention worker, gateway hub, optional
+  Lua runtime, and HTTP listener. Shutdown order is: stop accepting requests,
+  close gateway sessions with `4011`, stop the cleanup, retention, media, and
+  Lua workers, then close the database.
 - The retention worker reconciles the count at startup, drains when enabled, and
   wakes on an interval or a non-blocking insert signal. Its settings are read
   from `nest_settings` on every pass.

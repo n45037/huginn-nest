@@ -154,6 +154,14 @@ func (e *fakeExecutor) recordedRuns() []RunRequest {
 
 type allowAllHost struct{}
 
+type denyHost struct {
+	allowAllHost
+}
+
+func (denyHost) CanViewChannel(context.Context, Script, string) (bool, error) {
+	return false, nil
+}
+
 func (allowAllHost) SendMessage(context.Context, Script, string, string, *string) (string, error) {
 	return "msg_test", nil
 }
@@ -289,6 +297,25 @@ func TestRuntimeReloadsOnRevisionChange(t *testing.T) {
 	last := runs[len(runs)-1]
 	if last.Script.Name != "second" {
 		t.Fatalf("last script = %q", last.Script.Name)
+	}
+}
+
+func TestRuntimeSkipsHiddenChannel(t *testing.T) {
+	scripts := newFakeStore(runtimeScript("welcome", CapabilityMessagesRead))
+	executor := newFakeExecutor()
+	executor.loadHooks["welcome"] = []string{HookMessage}
+	cfg := DefaultConfig()
+	cfg.Enabled = true
+	runtime, err := New(cfg, scripts, executor, denyHost{}, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	runtime.DispatchMessage(context.Background(), MessageEvent{
+		ChannelID: "chn_hidden", Content: "hello",
+	})
+	if runs := executor.recordedRuns(); len(runs) != 1 {
+		t.Fatalf("runs = %d, want load only", len(runs))
 	}
 }
 
