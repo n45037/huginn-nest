@@ -73,6 +73,42 @@ protecting a fully compromised host.
   implemented because the pinned contract does not define them. `banned_until`
   remains enforced by authentication for out-of-band bans.
 
+## Voice and media (N10)
+
+- `VOICE_SIGNAL` is accepted only after `IDENTIFY` and only when the connection
+  advertised `media.v1`. A missing capability or a malformed frame closes
+  `4000`; sustained signaling abuse closes `4009`.
+- The gateway validates frame shape, SDP size (256 KiB), and candidate size
+  (2048 bytes) before the media service touches Pion. The media service applies
+  a per-session signal budget; the gateway applies an outer frame budget.
+- A session ID is not a credential. Signals are authorized against the
+  authenticated user, the refresh-token family, and the active session; a
+  member cannot signal for another member and a foreign or expired ID produces
+  a fatal `unknown_session`/`session_expired` error.
+- SDP, ICE candidates, TURN credentials, and source addresses are never logged
+  or included in dispatches. `voice.state` and `voice.speaking` contain only
+  roster fields. Lifecycle logs use user, channel, and session IDs.
+- TURN credentials are ephemeral and per-session
+  (`username = <expiry>:<user_id>`, `credential = base64(HMAC-SHA1(secret,
+  username))`). The TURN secret must be at least 16 characters and must match
+  coturn's `static-auth-secret`; it is never written to the database.
+- Media is DTLS-SRTP between each client and the SFU. Plain RTP, a missing
+  fingerprint, or a changed certificate is rejected by the client's stack. The
+  operator's nest can see media by design; this is not end-to-end encryption.
+- Joins require `VIEW_CHANNEL` and `CONNECT`; `SPEAK` gates publishing and
+  `STREAM` gates the video/stream flags. Server mute/deafen require
+  `MUTE_MEMBERS`/`DEAFEN_MEMBERS` plus the role hierarchy.
+- Sessions are in memory and bound to the refresh-token family. The wire
+  contract cannot name a single gateway connection, so any connection in the
+  family closing ends the session; this limitation is documented rather than
+  hidden.
+- Voice endpoints and `VOICE_SIGNAL` are gated by the `media`/`voice` feature
+  flags. Disabled nests return `503 voice_unavailable` on join and close
+  signaling with `4000`.
+- Expose only the HTTP port and the configured UDP media range. Do not proxy
+  media through the reverse proxy. See `docs/voice.md` for firewall, Docker,
+  and coturn examples.
+
 ## Database and files
 
 - Use parameterized SQL only; never concatenate user input.

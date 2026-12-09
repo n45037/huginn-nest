@@ -27,6 +27,38 @@ go run ./cmd/nest serve
 The binary creates `./data` with mode 0700 and the database, WAL, SHM, and nest
 key with mode 0600.
 
+## Voice media ports
+
+Voice is enabled by default. v1 uses WebRTC UDP (with ICE-TCP fallback) between
+clients and the embedded SFU, so the container and firewall must expose the
+configured UDP range in addition to HTTP:
+
+```dotenv
+HUGINN_MEDIA_UDP_PORT_MIN=50000
+HUGINN_MEDIA_UDP_PORT_MAX=50100
+HUGINN_MEDIA_PUBLIC_IP=203.0.113.7
+```
+
+```bash
+# Host firewall example (nftables/ufw vary):
+# allow 50000-50100/udp from the internet
+```
+
+`compose.yaml` publishes the same range. Behind 1:1 NAT set `public_ip` to the
+external address so host candidates are reachable. For clients beyond a
+symmetric NAT, run coturn with `use-auth-secret` and set `turn_urls`,
+`turn_secret`, and optionally `turn_credential_ttl`; the nest generates
+per-session credentials and never logs them. See `docs/voice.md`.
+
+Disable voice on a nest that cannot expose UDP:
+
+```toml
+[media]
+enabled = false
+```
+
+The API stays up and voice endpoints return `503 voice_unavailable`.
+
 ## Data directory
 
 ```text

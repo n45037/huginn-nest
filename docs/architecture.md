@@ -18,14 +18,15 @@ nest binary (Fiber)
   |-- middleware: request ID/spec version, request log, recover, auth rate limits
   |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05),
   |   members/invites (N06), roles/permissions (N07), attachments/reactions (N08),
-  |   retention settings (N09)
+  |   retention settings (N09), voice (N10)
   |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
   |-- permissions resolver: roles, hierarchy, overwrites (N07)
   |-- attachment storage + cleanup worker (N08)
   |-- retention worker (N09)
   |-- attachment cleanup worker (N08/N09)
-  |-- SFU behind an interface (N10/N11)
+  |-- media service: in-memory voice sessions, permissions reconcile worker,
+  |   and an embedded Pion v4 SFU (N10)
   |-- Lua sandbox (N12)
    |
    v
@@ -48,6 +49,7 @@ data/attachments/ (opaque attachment files)
 | `internal/invite` | Invite code generation and SHA-256 hashing |
 | `internal/attachments` | Opaque attachment storage, upload validation, and the file-deletion worker |
 | `internal/retention` | Retention settings validation and the asynchronous eviction/disk-reclamation worker |
+| `internal/media` | Voice sessions, REST/event wire shapes, the embedded Pion v4 SFU, and `VOICE_SIGNAL` handling |
 | `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -58,9 +60,9 @@ data/attachments/ (opaque attachment files)
 | `migrations` | Embedded forward-only SQL |
 | `spec` | Pinned `huginn-protocol` snapshot |
 
-Later chunks fill in `internal/media` and `internal/lua` as described in
-`docs/PLAN.md`. `internal/domain` and `internal/permissions` grow with
-moderation.
+`internal/media` owns the voice roster and the SFU; a later chunk fills in
+`internal/lua` as described in `docs/PLAN.md`. `internal/domain` and
+`internal/permissions` grow with moderation.
 
 ## Boundaries
 
@@ -83,8 +85,15 @@ moderation.
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown. Eviction only deletes rows and queues file keys; reclamation runs
   `incremental_vacuum` and a WAL checkpoint in the worker.
-- The SFU stays behind an interface so it can be split into another process
-  later.
+- Voice sessions are in memory and bound to the refresh-token family of the
+  gateway connection. The media service publishes `voice.state` and
+  `voice.speaking` through the gateway hub; media never imports Fiber.
+- One PeerConnection exists per participant per voice channel. The SFU stays
+  behind the `internal/media` package boundary so it can be split into another
+  process later.
+- The media reconciler is a separate goroutine with explicit shutdown. It
+  re-resolves permissions and channel existence because the nest has no
+  permission-change hook.
 
 ## Request flow
 
@@ -166,6 +175,10 @@ N09 adds:
   counter includes cascading channel deletes. The migration backfills the count.
 - Retention status reuses `nest_stats.last_eviction_at` and
   `last_reconcile_at`; the HTTP field for the latter is `last_reconciled_at`.
+
+N10 adds no tables. Voice sessions and their PeerConnections are in memory: a
+restart ends every session, which the protocol permits. The roster, ICE policy,
+and channel capacity are rebuilt from the in-memory service on each request.
 
 Later migrations add bans, read states, the general audit read surface, and
 settings beyond retention.

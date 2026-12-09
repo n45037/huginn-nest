@@ -1,6 +1,6 @@
 # N10 — Voice signaling and SFU
 
-Status: in progress
+Status: complete
 Goal: add in-memory voice sessions, the pinned REST join/roster/update/leave and
 moderation surface, an embedded Pion v4 SFU that forwards Opus RTP without
 transcoding, gateway `VOICE_SIGNAL` signaling, `voice.state` and
@@ -147,7 +147,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     permissions/hierarchy, disabled 503, feature flags, reconciler outcomes,
     config validation, and shutdown.
 
-- [ ] **Task 5 — Docs, load test, verification, and hand-off.**
+- [x] **Task 5 — Docs, load test, verification, and hand-off.**
   - Add `docs/voice.md` covering session lifecycle, signaling, ICE/TURN
     configuration, firewall/Docker ports, permissions, moderation, failure
     handling, and the known family-binding limitation.

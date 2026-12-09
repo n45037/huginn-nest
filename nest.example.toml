@@ -38,3 +38,27 @@ identify_timeout = "10s"
 resume_window = "5m"
 max_payload_bytes = 1048576
 connection_rate_per_minute = 60
+
+[media]
+# Voice is on by default. Turn it off on a nest that cannot expose UDP media.
+enabled = true
+# STUN/TURN entries are advertised to clients; TURN needs the same shared secret
+# as coturn's static-auth-secret. Comma-separated lists go in the environment:
+# HUGINN_MEDIA_STUN_URLS and HUGINN_MEDIA_TURN_URLS.
+stun_urls = []
+turn_urls = []
+turn_secret = ""
+turn_credential_ttl = "1h"
+# Public address for a 1:1 NAT. Leave empty on a host with a directly reachable
+# address. Confine ICE UDP to a firewall/Docker-published range, or leave both
+# zero to use ephemeral ports.
+public_ip = ""
+udp_port_min = 0
+udp_port_max = 0
+max_participants = 50
+opus_channels = 2
+opus_frame_duration_ms = 20
+opus_max_bitrate_bps = 64000
+opus_dtx = true
+opus_fec = true
+reconcile_interval = "30s"

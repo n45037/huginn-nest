@@ -31,10 +31,16 @@ handler has its own panic recovery and close frame handling.
 | `READY` | gateway → client | Authenticated user, session ID, resume state, `last_seq` |
 | `HEARTBEAT` | both | Server sequence beacon and client acknowledgement |
 | `DISPATCH` | gateway → client | Sequenced event envelope |
-| `VOICE_SIGNAL` | both | Reserved for N10/N11; rejected with `4000` while media is disabled |
+| `VOICE_SIGNAL` | both | WebRTC SDP, trickle ICE, and signaling errors for an active voice session |
 
 v1 does **not** define `RESUME`, `RESUMED`, `HEARTBEAT_ACK`,
 `INVALID_SESSION`, or `VOICE_STATE`.
+
+`VOICE_SIGNAL` is accepted only when the connection advertised `media.v1` in
+`IDENTIFY` and the nest has voice enabled. It does not consume a sequence
+number and is never replayed. Malformed frames close `4000`; sustained
+signaling abuse closes `4009`; runtime SDP/ICE failures arrive in-band with the
+pinned `VOICE_SIGNAL` error catalog. See `docs/voice.md`.
 
 ## Lifecycle
 
@@ -44,8 +50,8 @@ v1 does **not** define `RESUME`, `RESUMED`, `HEARTBEAT_ACK`,
    timeout, never longer). Missing `IDENTIFY` closes `4004`.
 4. The gateway validates the token, version, and optional resume token.
 5. On success it sends `READY` and starts the heartbeat loop.
-6. The client sends `HEARTBEAT` acknowledgements and, when media lands,
-   `VOICE_SIGNAL` frames. Nothing else is accepted.
+6. The client sends `HEARTBEAT` acknowledgements and, while it has an active
+   voice session, `VOICE_SIGNAL` frames. Nothing else is accepted.
 
 `IDENTIFY.d.capabilities` is advisory; unknown values are ignored. Unknown JSON
 fields are ignored. Unknown client opcodes close `4000`.
@@ -178,8 +184,9 @@ The first event source in N04 is `presence.update`:
 N05 adds `message.create`, `message.update`, and `message.delete` dispatches
 from the message REST handlers. N06 adds `member.add` and `member.update`; N07
 adds role events; N08 adds `reaction.add` and `reaction.remove`; N09 adds
-`messages.pruned`. Room, channel, typing, and voice dispatches are not emitted
-yet. The hub exposes `Publish` and `PublishToUser` for the chunks that add them.
+`messages.pruned`; N10 adds channel-scoped `voice.state` and `voice.speaking`.
+Room, channel, and typing dispatches are not emitted yet. The hub exposes
+`Publish` and `PublishToUser` for the chunks that add them.
 
 ## Reaction events
 

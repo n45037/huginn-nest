@@ -1,232 +1,183 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-09 by OpenCode (N09 message retention and disk management)
+Updated: 2026-12-09 by OpenCode (N10 voice signaling and SFU)
 
 ## Hand-off
 
-- **Last session:** 2026-12-09 — completed N09 end to end.
-- **Current chunk:** N09 — Message retention and disk management. **Status:
-  complete.** Do not start N10 until a new session is instructed.
-- **Next chunk:** N10 — Voice signaling and SFU. `plans/10-voice.md` is not
-  materialized yet; materialize it from the master plan before coding. Read the
-  voice sections of the pinned spec first. Do not change wire behavior without a
-  protocol change.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0
-  issues, `go test ./...`, build). `go test -race ./...` is green. `make
-  spec-check` passes against `1.0.0-rc.1` (99 golden, 94 invalid, 93 schemas,
-  manifest verified). `git diff --check` is clean. The Docker image builds and a
-  container starts healthy with migration `0008_retention`, startup
-  reconciliation, and `401` on unauthenticated retention access. N09 is pushed
-  to `origin/main`; CI has not reported yet.
+- **Last session:** 2026-12-09 — completed N10 end to end.
+- **Current chunk:** N10 — Voice signaling and SFU. **Status: complete.** Do not
+  start N11 in this session.
+- **Next chunk:** N11 — Video and screen share. `plans/11-video.md` is not
+  materialized yet; materialize it from the master plan before coding. N10 left
+  `self_video`/`self_stream`, `STREAM`, and the empty `video_codecs` carrier in
+  place but forwards no video.
+- **Build/test:** `make check` is green (go vet, golangci-lint with 0 issues,
+  `go test ./...`, build). `go test -race ./...` is green. `make spec-check`
+  passes against `1.0.0-rc.1` (99 golden, 94 invalid, 93 schemas, manifest
+  verified). `git diff --check` is clean. `docker build -t huginn-nest:dev .`
+  succeeds. A real-binary smoke test passed join/roster/update/moderation,
+  bidirectional loopback Opus RTP through the embedded SFU, and leave.
 - **What works:**
-  - All N01–N08 behavior remains.
-  - Migration `0008_retention`:
-    - Creates `nest_settings` and seeds `retention.enabled=false`,
-      `retention.max_messages=100000`, `retention.batch_size=1000`, and
-      `retention.check_interval_ms=30000`.
-    - Backfills `nest_stats.message_count` from `COUNT(*)`.
-    - Adds `messages_count_insert`/`messages_count_delete` triggers, so the
-      counter is maintained even while retention is disabled and cascading
-      channel deletes cannot drift it.
-  - `internal/store/retention.go`:
-    - Settings read and one-transaction update; status projection with
-      `last_eviction_at` and `last_reconcile_at`.
-    - `ReconcileMessageCount`, `MessageCount`, and `OldestMessageAt`.
-    - `PruneOldestMessages`: oldest-first `(created_at, id)`, at most one batch,
-      captures attachment storage keys, enqueues them in
-      `pending_file_deletions`, deletes/cascades, updates `last_eviction_at`, and
-      returns per-channel surviving boundaries and counts.
-    - `ReclaimDisk`: `PRAGMA incremental_vacuum` plus
-      `PRAGMA wal_checkpoint(TRUNCATE)`.
-    - SQLite DSN sets `_txlock=immediate`, avoiding deferred-to-immediate lock
-      upgrade failures in prune's read-then-write transaction.
-  - `internal/retention`:
-    - `Settings`, `DefaultSettings`, partial `Update.Apply`, `Validate`, and
-      `FieldError` for `400 invalid_request` details.
-    - Bounds: `max_messages` 100–1e9, `batch_size` 1–10000,
-      `check_interval_ms` 1000–3600000, `batch_size <= max_messages`, and
-      `minProperties: 1`.
-    - `Worker.Status`, `Worker.Update`, `Worker.Notify`, `Worker.Run`,
-      `ReconcileOnce`, and `DrainOnce`.
-    - Startup reconciliation; immediate drain when enabled; coalesced,
-      non-blocking wake signal; hysteresis batches until count <= limit; each
-      batch capped at `min(batch_size, excess)` so it never overshoots the cap;
-      disabled mode is a no-op; stop on context cancellation.
-    - One `messages.pruned` per affected channel per batch through the gateway
-      channel audience; a null boundary clears the channel cache.
-    - Logs deleted count, resulting count, lag, max, and pass time; warns when
-      inserts outpace eviction.
-    - Reclaims disk only after a pass that deleted rows.
+  - All N01–N09 behavior remains.
+  - `internal/media` (new):
+    - Pinned voice wire types: `VoiceState`, `Session`, `Roster`, `MediaPolicy`,
+      `ICEServer`, join/update/moderation requests, `Speaking`, and the
+      `VOICE_SIGNAL` `Signal`/`Candidate` shapes. `Signal.UnmarshalJSON`
+      distinguishes an absent `candidate` from an explicit `null`.
+    - Validation for session IDs, negotiation IDs, SDP size (256 KiB), candidate
+      size (2048 bytes), signal types, and client-sent `error` frames.
+    - In-memory one-session-per-user roster with join/rejoin/move/leave,
+      self updates, moderation, capacity, channel-type checks, hidden-channel
+      `404`, listen-only members, and `voice.state` publication.
+    - TURN REST credentials (`username = <expiry>:<user_id>`,
+      `credential = base64(HMAC-SHA1(secret, username))`), STUN/TURN advertise,
+      `public_ip` rewrite, UDP range, and Opus policy.
+    - Permission reconciler for live sessions and explicit `Run`/`Shutdown`.
+    - `AttachConnection`/`DisconnectFamily` bind a session to the
+      refresh-token family; unknown/expired IDs produce fatal in-band errors.
+    - Embedded Pion v4 SFU (`sfu.go`): one PeerConnection per participant per
+      channel, Opus-only media engine, BUNDLE/rtcp-mux defaults, ICE-TCP,
+      perfect negotiation with the server as impolite peer, trickle ICE, ICE
+      restart, per-publisher `TrackLocalStaticRTP` fan-out, mute/deafen at write
+      time, speaking detection, per-session signal budget, and cleanup.
+    - Headless Pion tests: offer/answer, audio both ways, multi-peer fan-out,
+      server mute/deafen and self-deafen, ICE restart, invalid SDP/candidate,
+      stale answer/candidate discard, unknown/expired sessions, negotiation
+      conflict, rate limit/abuse, leave cleanup, speaking transitions, TURN
+      secret hygiene, config validation.
+  - `internal/gateway`:
+    - `Voice` bridge interface; `AttachConnection` on IDENTIFY, detach and
+      `DisconnectFamily` on connection close.
+    - `media.v1` capability gate; malformed frames close `4000`; sustained
+      abuse closes `4009`; runtime errors stay in-band.
+    - Gateway-level outer frame budget; `VOICE_SIGNAL` consumes no sequence
+      number and never enters the resume buffer. `Session.SendVoiceSignal`
+      writes server-initiated offers, answers, candidates, and errors.
   - HTTP:
-    - Owner-only `GET` and `PATCH /api/v1/nest/retention`; non-owners receive
-      `403 forbidden`, unauthenticated requests `401`.
-    - `GET` returns the pinned `RetentionStatus` shape: settings,
-      `message_count`, `last_evicted_at`, `last_reconciled_at`.
-    - `PATCH` validates the merged update atomically and returns the updated
-      status. Invalid fields return `400 invalid_request` with
-      `details.{field,reason}` and are not persisted.
-    - Enabling signals reconciliation and a drain without restart.
-    - A committed new message calls the non-blocking notifier; nonce replays do
-      not.
-  - Runtime: the worker is constructed with the gateway hub in `cmd/nest`,
-    started alongside the attachment cleanup worker, and both are awaited after
-    the listener stops.
-  - Tests:
-    - Store: defaults/update, trigger maintenance, prune order/boundaries/
-      cascades/file queue, invalid limits, concurrent writers/count consistency,
-      reclaim, missing stats row.
-    - Retention: validation/merge, persistence, disabled mode, hysteresis,
-      events, null boundaries, publish failure, prune failure, no-progress,
-      reconcile-on-enable, wake signal, startup reconcile, interval fallback.
-    - HTTP: defaults, owner/non-owner, partial/invalid updates, status shape,
-      count after insert/delete, notifier only on new sends, auth requirement.
-  - Docs: new `docs/retention.md`; updated messages/gateway/architecture/
-    security/deployment/README/PLAN and this hand-off.
-  - Real-binary smoke: fresh nest, 103 messages, defaults returned, enable with
-    `max_messages=100`/`batch_size=1`, immediate async drain to 100, three
-    `messages.pruned` events with correct boundaries, oldest three absent and
-    survivors present, disabled mode kept 105 messages, re-enable drained to
-    100, attachment file queued and removed by the cleanup worker, restart
-    preserved settings and reconciled, and a post-restart insert was evicted back
-    to the cap.
+    - `GET/POST/PATCH/DELETE /api/v1/channels/{channel_id}/voice` and
+      `PATCH /api/v1/channels/{channel_id}/voice/{user_id}` with the pinned
+      shapes and status codes. POST accepts an optional JSON body; a body with a
+      non-JSON content type is `415`; invalid JSON is `400`.
+    - `features.media` and `features.voice` are true when the media subsystem is
+      enabled; `features.video` stays false.
+    - `[media]` TOML and `HUGINN_MEDIA_*` environment configuration with
+      startup validation.
+  - Runtime: media service, gateway bridge, HTTP routes, reconciler goroutine,
+    and shutdown ordering are wired in `cmd/nest`. The gateway gets no voice
+    bridge when media is disabled.
+  - Docs: new `docs/voice.md`; updated gateway/architecture/security/deployment/
+    README/PLAN, `nest.example.toml`, `.env.example`, and `compose.yaml`
+    (UDP port range).
 - **What is stubbed/broken:**
-  - The cap is a soft message-count limit, not a byte limit. A burst can exceed
-    it by at most one batch.
-  - Concurrent owner `PATCH` requests use read-merge-write; SQLite serializes
-    the writes, but two overlapping updates can lose one field update. There is
-    no ETag/version precondition.
-  - `PATCH` returns status after persistence but before the asynchronous drain
-    completes, so the immediate response may still show a count above the new
-    limit. Clients should poll or refetch.
-  - Read states and FTS/search do not exist yet. There is nothing to preserve for
-    an evicted read cursor and no search rows to clean; both remain recorded
-    gaps for their future chunks.
-  - Metrics are not implemented. The spec's recommended metric names are only
-    logged fields today.
-  - There is no per-channel quota, pin exemption, dry-run preview, or explicit
-    admin `VACUUM` command.
-  - SQLite incremental vacuum reuses free pages; the database file may not
-    shrink. Backups and disk monitoring remain operator responsibilities.
-  - Cleanup and retention intervals are process-local/hardcoded defaults or
-    stored settings; there is no scheduler configuration beyond
-    `check_interval_ms`.
-  - Deletion retries remain unbounded with no dead-letter state.
-  - Earlier gaps remain: kick/ban/timeout and `member.remove` are blocked by
-    missing protocol endpoints; CLI role assignment does not emit
-    `member.update`; `PATCH /users/@me` and `GET /users/{user_id}` are absent;
-    no thumbnails, standalone reaction list, read states, typing trigger, or
-    persisted gateway sequences.
-- **Next task:** materialize `plans/10-voice.md` from the master plan, then start
-  N10 task 1. N10 owns voice state, permissions, Pion SFU, signaling, ICE
-  configuration, and voice gateway events. Do not start N10 in this session.
+  - Video/screen share are N11. `self_video`/`self_stream` are state-only; no
+    video track is forwarded.
+  - Voice sessions are in memory and are not resumed. A restart, a fatal signal
+    error, or a gateway family disconnect ends the session.
+  - The v1 REST join cannot name one gateway connection. Sessions bind to the
+    refresh-token family, so any connection in that family closing ends the
+    session. This is a documented protocol limitation.
+  - Metrics are still a recorded gap for N13. There is no promoter/collector
+    for SFU packet, jitter, or loss counts; only lifecycle logs exist.
+  - There is no admin API to kick a participant from voice, no per-user audio
+    volume, no server-side jitter buffer, and no transcoding.
+  - HTTP voice mutations are not behind a fixed-window rate limiter; signaling
+    is rate-limited in the media/gateway layer.
+  - The reconciler is periodic (`30s` default), so a permission loss can take up
+    to one interval to end a session. There is no permission-change hook.
+  - `VOICE_SIGNAL` candidate counts are bounded by the outer frame budget, not a
+    separate per-negotiation count.
+  - Earlier gaps remain: kick/ban/timeout, `member.remove`, role assignment over
+    HTTP, user profile update/lookup, read states, typing, thumbnails, standalone
+    reaction list, persisted gateway sequences, trusted-proxy config, audit
+    retention.
+- **Next task:** materialize `plans/11-video.md` from the master plan, then start
+  N11 task 1. Do not add a second signaling shape; extend `VOICE_SIGNAL` and the
+  `media.video_codecs` carrier defined in the pinned spec.
 - **Traps:**
-  - Migration order is `0001_init` … `0008_retention`. Never edit an applied
-    migration; add a new one.
-  - The message-count triggers are unconditional. Do not gate them on retention
-    being enabled and do not remove them; status must be accurate before the
-    first enable and channel cascade deletes must stay consistent.
-  - `nest_stats.last_eviction_at` maps to API `last_evicted_at`;
-    `nest_stats.last_reconcile_at` maps to API `last_reconciled_at`. The column
-    names are intentionally unchanged.
-  - `_txlock=immediate` is required in the SQLite DSN. Without it, the prune
-    read-then-write transaction can fail on a snapshot upgrade under concurrent
-    writers.
-  - `PruneOldestMessages` accepts 1–10000. The worker passes
-    `min(validated batch_size, count - max_messages)`, so the final batch is
-    clamped to the excess and never deletes below the cap.
-  - Attachment keys are captured before the delete and enqueued in the same
-    transaction. Never unlink files in the retention path; the separate cleanup
-    worker handles retries.
-  - `ReclaimDisk` runs only after a pass with `deleted > 0`. `incremental_vacuum`
-    does not shrink the database to zero free pages by itself.
-  - The worker reconciles at startup even while disabled. Drain is the only part
-    that no-ops when disabled; do not emit events while disabled.
-  - `Worker.Update` reads current settings, merges, validates, and persists all
-    fields in one store transaction. Invalid updates must not call the store.
-  - Enabling retention signals reconcile only on the disabled→enabled
-    transition; a normal enabled update signals a drain.
-  - `Worker.Notify` drops the signal when disabled. It must never block the
-    message create path.
-  - `nextInterval` reads settings on every pass and falls back to 30s if the
-    stored interval is invalid or the store fails.
-  - Prune groups preserve first-seen channel order and compute the oldest
-    surviving message after deletion; a channel with no survivors must emit a
-    null boundary.
-  - Publish failures are logged but do not stop eviction. Do not return them from
-    `DrainOnce`.
-  - The HTTP retention routes are registered only when `Options.Retention` is
-    non-nil. Test envs use a `retentionSpy` wrapping a real worker but do not run
-    it.
-  - Owner checks use `currentPrincipal(c).User.IsOwner`, not a permission bit.
-  - `message_handlers.go` calls `retention.Notify()` only for a new message,
-    before publishing `message.create`.
-  - Shutdown waits for `retentionDone` after the listener returns. Do not close
-    SQLite before the worker exits.
-  - The temporary N09 smoke program was under `smoketmp/` and has been removed;
-    do not commit ad-hoc smoke programs.
+  - Migration order is `0001_init` … `0008_retention`. N10 adds no migration.
+    Never edit an applied migration.
+  - Keep `_txlock=immediate` in the SQLite DSN, the unconditional message-count
+    triggers, and the retention/attachment worker shutdown ordering from N09.
+  - Fiber route parameters may alias a reusable request buffer. `media.Join`
+    clones `channelID` and `familyID` before storing them; do not remove those
+    clones.
+  - `media.Signal` has a custom `UnmarshalJSON` with an unexported
+    `candidateSet`. An absent candidate and `candidate: null` are different: an
+    ICE frame without a candidate property is malformed, an explicit null is
+    end-of-candidates.
+  - Pion's `OnNegotiationNeeded` is deliberately not wired. Server offers are
+    triggered only by track set changes (`addSubscriberTrack`,
+    `removeSubscriberTrack`, first answer sync). Wiring it back causes an offer
+    loop.
+  - `TrackLocalStaticRTP.WriteRTP` rewrites SSRC/payload type per binding; write
+    the same packet to every subscriber and apply mute/deafen before writing.
+  - The server is the impolite peer. A client offer while a server offer is
+    outstanding returns `negotiation_conflict` and is ignored.
+  - `media.Moderate` requires `MUTE_MEMBERS` for `server_mute` and
+    `DEAFEN_MEMBERS` for `server_deaf`, plus strict hierarchy unless owner or
+    `ADMINISTRATOR`. A request setting both bits needs both permissions.
+  - `removeLocked` calls `sfu.removeParticipant` under `s.mu`; the SFU worker
+    must never call back into the media service while that lock is held.
+  - The gateway closes `VOICE_SIGNAL` with `4000` when no media service is wired;
+    `cmd/nest` wires the bridge only when `mediaService.Enabled()`.
+  - `featuresForBuild` takes an explicit `mediaEnabled` argument; do not restore
+    the old zero-argument signature without updating the meta tests.
+  - `cmd/nest` starts the media reconciler after the listener setup and calls
+    `mediaService.Shutdown` after `gatewayHub.Shutdown`, before waiting for
+    `mediaDone`.
   - `make spec-check` requires the sibling `../protocol` repository or
     `PROTOCOL_REPO`/`PROTOCOL_SNAPSHOT`. The pinned snapshot is `1.0.0-rc.1`.
+  - Temporary smoke programs must be removed before committing. The N10 smoke
+    lived under `smoke_tmp/` and is gone.
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`, `git diff --check`
-  - `make dev`, `make build`, `make test`, `make lint`
-  - `docker build -t huginn-nest:n09 .`
-  - `HUGINN_PUBLISH_PORT=8080 docker compose up -d --build`
+  - `go test ./internal/media/ -run 'TestSFU' -count=1 -v`
+  - `go test ./internal/media/ -run 'TestSFUMultiPeerFanOut' -count=50`
+  - `docker build -t huginn-nest:n10 .`
+  - `docker compose up -d --build` (publishes 8080 and 50000–50100/udp)
   - `curl -fsS localhost:8080/healthz`, `/readyz`, `/api/v1/nest`
-  - `curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/nest/retention`
-  - `curl -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"enabled":true,"max_messages":100000}' localhost:8080/api/v1/nest/retention`
-  - `git log --oneline` to inspect N01–N09 commits.
+  - `curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/channels/$CHANNEL/voice`
 - **Open questions / protocol gaps:**
-  - Retention is defined but read states and FTS5 are not. A future read-state
-    implementation must keep `last_read_at` usable after eviction; a future
-    search implementation must clean message rows from delete triggers.
-  - The protocol recommends retention metrics but does not define a metrics
-    endpoint. N13 should add Prometheus/OpenTelemetry output.
-  - The protocol does not say whether `PATCH` must wait for the triggered drain.
-    The nest treats it as asynchronous; clients must observe status.
-  - Concurrent settings updates and optimistic concurrency are unspecified.
-  - Byte-based retention (`max_total_bytes`) is a likely v1.1 feature; it should
-    reuse the eviction path, but attachments dominate disk usage.
-  - Whether pinned messages should count toward the cap is deferred until pins
-    exist.
-  - Deletion retry policy and dead-letter handling remain open.
-  - Earlier gaps: kick/ban/timeout, `member.remove`, role assignment over HTTP,
-    user profile update/lookup, read states/unread, typing triggers, role
-    mentions, thumbnails, standalone reaction list, persisted gateway
-    sequences, trusted-proxy config, and audit retention.
-  - N10 voice and N11 video must not invent opcodes; the pinned spec is
-    authoritative.
-
-## Current state
-
-| Item | State |
-|---|---|
-| Git repository | initialized; N01–N09 pushed to `origin/main` |
-| Go module | `github.com/huginn/huginn-nest` |
-| Fiber app | working |
-| SQLite schema | `0001_init` … `0008_retention` |
-| Protocol snapshot | `1.0.0-rc.1`, manifest verified |
-| Meta endpoints | normative well-known, nest info, health, readiness |
-| Auth | challenge/register/verify/refresh/logout, bearer, rate limits, audit, open/invite/closed registration |
-| Owner + permissions | first user owner; default `@everyone` role; resolver, hierarchy, overwrites |
-| Rooms and channels | CRUD, ordering, cursor pagination, default bootstrap, hidden-channel filtering |
-| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence, message/member/role/reaction/prune dispatches, channel audience filtering |
-| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, attachments, reactions, before/after/around |
-| Invites | hashed codes, expiry, uses, revocation, CLI operator commands, invite-only registration |
-| Members | list/get/nickname update, role hydration, join-time ordering, gateway add/update |
-| Roles | default role, CRUD, hierarchy, pagination, gateway create/update/delete, operator assignment |
-| Attachments | 25 MiB uploads, opaque storage, authenticated download, message attachment IDs, cleanup worker |
-| Reactions | add/remove, counts/me, exact emoji keys, `reaction.*` events |
-| Retention | owner-only settings API, transactional count, async oldest-first eviction, `messages.pruned`, queue/reclaim |
-| Audit | internal `audit_log`; no HTTP surface |
-| Moderation | kick/ban/timeout surface blocked by protocol; `banned_until` enforced in auth |
-| Nest identity key | `data/nest_ed25519.key`, 0600 |
-| Auth signing key | `data/auth_ed25519.key`, 0600 |
-| Docker image | working (non-root, health check); N09 image built and started |
-| CI | workflow present; N08 run `48258836682` passed; N09 pushed, CI result pending |
-| Completed chunks | N01–N09 |
-| Next chunk file | `plans/10-voice.md` not materialized |
+  - The spec says a session is bound to one gateway connection, but the v1 REST
+    join has no connection identifier. The family binding is the documented
+    workaround; a future protocol version should add a connection/session
+    binding if multi-connection users need independent voice sessions.
+  - `voice.speaking` has no client-side activity input in v1; the server derives
+    it from RTP arrival and a silence timer. The exact transition cadence is
+    implementation-defined.
+  - The spec recommends TURN for NATed nests but does not define credential
+    refresh during a long session. The implementation reissues credentials only
+    on join.
+  - Metrics names are recommended but no endpoint exists; N13 should add
+    Prometheus/OpenTelemetry.
+  - Video and screen-share SDP details, RID/layer selection, and bandwidth
+    hints remain N11.
+  - Candidate-count limits and a per-negotiation budget are implementation
+    choices not pinned by the schema.
 
 ## Session log
+
+### 2026-12-09 — N10 voice signaling and SFU
+- Materialized `plans/10-voice.md`, pinned `github.com/pion/webrtc/v4@v4.2.29`,
+  and recorded the protocol decisions/gaps before coding.
+- Added `internal/media` wire types, validation, the in-memory voice service with
+  REST semantics, moderation hierarchy, TURN credentials, and event publication.
+- Added the embedded Pion v4 SFU: Opus-only media engine, BUNDLE/rtcp-mux,
+  trickle ICE, perfect negotiation, ICE restart, RTP fan-out, mute/deafen at
+  write time, speaking detection, signal budgets, and cleanup.
+- Added the gateway `VOICE_SIGNAL` bridge with capability gating, malformed/abuse
+  close codes, family attach/detach, and no sequence consumption.
+- Added the voice HTTP routes, optional join body, feature flags, `[media]`
+  TOML/env configuration, reconciler, and `cmd/nest` wiring/shutdown.
+- Added media/gateway/HTTP/config tests, `docs/voice.md`, and updates to
+  gateway/architecture/security/deployment/README/PLAN, example config, and
+  compose UDP ports.
+- Verified `make check`, `go test -race ./...`, `make spec-check`,
+  `git diff --check`, Docker build, and a real-binary smoke test covering REST
+  join/roster/update/moderation, bidirectional loopback RTP, and leave.
+- Commits: `d68383e` chunk/Pion pin, `3e2c36a` state/service, `08857b9` SFU,
+  `a710b2b` gateway signaling, `b0a131f` HTTP/runtime wiring, plus the docs and
+  verification commit.
 
 ### 2026-12-09 — N09 message retention and disk management
 - Materialized `plans/09-retention.md` and marked N09 in progress in `docs/PLAN.md`.
