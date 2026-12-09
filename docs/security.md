@@ -78,16 +78,25 @@ protecting a fully compromised host.
 - Run as an unprivileged user (the image does).
 - Uploads: validate content type and size, never trust the filename for a path,
   and store under server-generated names.
+- Attachment files live under `data/attachments` with 0600 files and 0700
+  directory. Storage keys are random and never exposed.
+- Filenames are reduced to one path component; control characters and `.`/`..`
+  are rejected. The declared media type is allowlisted, images are decoded for
+  dimensions, and downloads are forced to `application/octet-stream` with
+  `Content-Disposition: attachment` and `nosniff`.
 - Attachment files are deleted through the retry queue, never inline in a
-  request path.
+  request path. Unattached uploads are pruned after 24 hours.
 - Never log or commit private keys, tokens, database dumps, or production data.
 
 ## Input handling and abuse
 
 - Validate field lengths, types, and ranges before writes.
 - Bound request bodies and WebSocket frames; rate-limit auth, message sends
-  (120/min per member plus channel slowmode), uploads, invites, and gateway
-  connections.
+  (120/min per member plus channel slowmode), uploads (30/min per member),
+  invites, and gateway connections.
+- Attachment uploads are capped at 25 MiB per file; JSON bodies are capped at
+  1 MiB even though the transport allows the attachment maximum for multipart
+  requests.
 - Return the protocol error envelope with a request ID; never leak stack traces
   or SQL errors to clients.
 - Ignore unknown optional request fields where safe. API v1 is additive-only.

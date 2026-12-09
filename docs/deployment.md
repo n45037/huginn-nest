@@ -182,6 +182,12 @@ Requirements:
   role-assignment endpoint, use `nest member role add/remove <user_id>
   <role_id>` on the server host. Assignment changes are audited but do not emit
   `member.update` until a wire endpoint exists. See `docs/roles.md`.
+- Attachments: files live under `data/attachments` with 0600 files and a 0700
+  directory. The advertised limit is 25 MiB per file; uploads are rate-limited
+  to 30 per member per minute. The cleanup worker retries file deletions and
+  prunes unattached uploads after 24 hours. Back up the whole data directory,
+  including attachments, and budget disk for both SQLite and files. See
+  `docs/attachments.md`.
 - Gateway: `[gateway]` controls heartbeat interval/timeout, identify timeout,
   resume window, and frame size. The reverse proxy must forward WebSocket
   upgrades on `/gateway/v1`; sessions are closed with `4011` on SIGTERM. See
@@ -196,6 +202,8 @@ Requirements:
       the nest, and keep the code out of logs and chat history.
 - [ ] Review the default `@everyone` role permissions and create custom roles
       before inviting members.
+- [ ] Budget disk for SQLite plus `data/attachments`, and include both in
+      backups. Monitor the cleanup queue if uploads are frequent.
 - [ ] Terminate TLS at the proxy and bind the nest to a private interface.
 - [ ] Verify the data directory is 0700 and files inside are 0600.
 - [ ] Schedule encrypted backups of the data directory and test a restore.

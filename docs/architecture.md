@@ -17,10 +17,11 @@ reverse proxy (TLS)
 nest binary (Fiber)
   |-- middleware: request ID/spec version, request log, recover, auth rate limits
   |-- handlers: meta (N01), auth (N02), rooms/channels (N03), messages (N05),
-  |   members/invites (N06), roles/permissions (N07)
+  |   members/invites (N06), roles/permissions (N07), attachments/reactions (N08)
   |-- auth service: Ed25519 challenge, user registration, JWT/refresh tokens
   |-- gateway hub: sessions, sequence numbers, resume buffer (N04)
   |-- permissions resolver: roles, hierarchy, overwrites (N07)
+  |-- attachment storage + cleanup worker (N08)
   |-- retention worker (N09)
   |-- attachment cleanup worker (N08/N09)
   |-- SFU behind an interface (N10/N11)
@@ -42,8 +43,9 @@ data/attachments/ (later)
 | `internal/http` | Fiber app, routes, middleware, handlers |
 | `internal/auth` | Ed25519 challenge, registration, invite gate, tokens, REST bearer auth, rate limits |
 | `internal/domain` | Fiber-free rooms, channels, messages, members, and roles |
-| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence, member/role events, channel audiences |
+| `internal/gateway` | WebSocket hub, sessions, heartbeat, sequences, resume, presence, member/role/reaction events, channel audiences |
 | `internal/invite` | Invite code generation and SHA-256 hashing |
+| `internal/attachments` | Opaque attachment storage, upload validation, and the file-deletion worker |
 | `internal/permissions` | v1 permission bits, effective resolver, hierarchy, and overwrite rules |
 | `internal/logging` | `log/slog` construction |
 | `internal/protocol` | Wire-format helpers from the pinned snapshot |
@@ -73,6 +75,9 @@ Later chunks fill in `internal/retention`, `internal/attachments`,
 - The gateway hub owns session state, per-user sequences, resume buffers, and
   channel-audience filtering; REST handlers publish committed mutations through
   it.
+- Attachment files are stored under opaque keys; metadata changes and file
+  deletion queue rows share a transaction. A separate cleanup worker drains the
+  queue and prunes unattached uploads.
 - Retention and attachment cleanup are separate goroutines with explicit
   shutdown.
 - The SFU stays behind an interface so it can be split into another process
@@ -140,8 +145,17 @@ N07 adds:
 - `audit_log`: actor, action, target, metadata JSON, and timestamp. No wire
   surface yet.
 
-Later migrations add attachments, reactions, bans, read states, the general
-audit read surface, settings, and the pending attachment deletion queue.
+N08 adds:
+
+- `attachments`: ID, nullable message ID, channel, uploader, filename, content
+  type, size, opaque storage key, width/height, and timestamp. Cascades on
+  message, channel, or user deletion.
+- `reactions`: message/user/emoji primary key with cascade.
+- `pending_file_deletions`: storage key, attempts, next attempt time, and
+  timestamp for the retry worker.
+
+Later migrations add bans, read states, the general audit read surface, and
+settings.
 
 ## Storage and lifecycle
 
@@ -153,10 +167,10 @@ audit read surface, settings, and the pending attachment deletion queue.
 - Migrations are embedded and applied at startup before the listener accepts
   traffic. They are forward-only; rollback is restoring a backup.
 - `serve` starts the store, migrations, nest identity, keys, auth service,
-  community defaults, member service, role service, permission resolver, gateway
-  hub, and HTTP listener. Shutdown order is: stop accepting requests, close
-  gateway sessions with `4011`, stop workers when they exist, then close the
-  database.
+  community defaults, member service, role service, permission resolver,
+  attachment storage, cleanup worker, gateway hub, and HTTP listener. Shutdown
+  order is: stop accepting requests, close gateway sessions with `4011`, stop
+  the cleanup worker, then close the database.
 - `/healthz` is liveness; `/readyz` pings SQLite and returns 503 on failure.
 
 ## Versioning and compatibility

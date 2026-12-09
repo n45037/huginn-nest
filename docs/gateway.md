@@ -1,7 +1,7 @@
 # Gateway — Huginn Nest
 
-Status: N04 lifecycle plus N05 message, N06 member, and N07 role/permission
-dispatches, pinned to `huginn-protocol` `1.0.0-rc.1`.
+Status: N04 lifecycle plus N05 message, N06 member, N07 role/permission, and
+N08 attachment/reaction dispatches, pinned to `huginn-protocol` `1.0.0-rc.1`.
 Normative sources: `spec/docs/gateway.md`, `spec/docs/events.md`,
 `spec/docs/errors.md`, `spec/asyncapi/gateway.v1.yaml`, and the JSON Schemas in
 `spec/schemas/gateway/`.
@@ -175,10 +175,39 @@ The first event source in N04 is `presence.update`:
   events.
 
 N05 adds `message.create`, `message.update`, and `message.delete` dispatches
-from the message REST handlers. N06 adds `member.add` and `member.update`; see
-below. Room, channel, reaction, typing, role, and voice dispatches are not
-emitted yet. The hub exposes `Publish` and `PublishToUser` for the chunks that
-add them.
+from the message REST handlers. N06 adds `member.add` and `member.update`; N07
+adds role events; N08 adds `reaction.add` and `reaction.remove`. Room, channel,
+typing, and voice dispatches are not emitted yet. The hub exposes `Publish` and
+`PublishToUser` for the chunks that add them.
+
+## Reaction events
+
+`reaction.add` and `reaction.remove` are channel-scoped:
+
+```json
+{
+  "op": "DISPATCH",
+  "seq": 9,
+  "d": {
+    "event": "reaction.add",
+    "data": {
+      "channel_id": "chn_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "message_id": "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "user_id": "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "emoji": "👍",
+      "count": 2
+    }
+  }
+}
+```
+
+- Events are emitted only when the reaction set actually changed.
+- `count` is the total after the change and may be `0` after a removal.
+- Recipients set `me` for that emoji when `user_id` is their own ID.
+- A message delete emits no separate reaction events; the message delete covers
+  them.
+- Attachment changes travel inside message events; there is no standalone
+  attachment event.
 
 ## Member events
 

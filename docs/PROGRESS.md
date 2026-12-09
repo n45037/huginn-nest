@@ -1,134 +1,150 @@
 # PROGRESS.md — Huginn Nest
 
-Updated: 2026-12-08 by OpenCode (N07 roles and permissions)
+Updated: 2026-12-09 by OpenCode (N08 attachments and reactions)
 
 ## Hand-off
 
-- **Last session:** 2026-12-08 — completed N07.
-- **Current chunk:** N07 — Roles, permissions, moderation. **Status: complete for the normative scope.** Kick/ban/timeout and `member.remove` are blocked by missing protocol endpoints. Do not start N08 until a new session is instructed.
-- **Next chunk:** N08 — Attachments and reactions. Its file `plans/08-attachments-reactions.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered role CRUD, hierarchy, CLI assignment, hidden-channel visibility, gateway role events, and live message audience filtering. CI run `48175237634` passed on `main` for the N07 push.
+- **Last session:** 2026-12-09 — completed N08 end to end.
+- **Current chunk:** N08 — Attachments and reactions. **Status: complete.** Do not start N09 until a new session is instructed.
+- **Next chunk:** N09 — Message retention and disk management. Its file `plans/09-retention.md` is not materialized yet; materialize it from the master plan before coding.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered upload, attach, download, reactions, gateway events, hidden access, and restart cleanup. CI has not run for the N08 commits yet.
 - **What works:**
-  - All N01–N06 behavior remains.
-  - Migration `0006_roles_permissions`: `roles`, `member_roles`, `channel_role_overwrites`, `channel_member_overwrites`, and `audit_log`.
-  - The default `@everyone` role is seeded at position 0 with `VIEW_CHANNEL | SEND_MESSAGES` (`"3"`), cannot be assigned, and cannot be renamed, moved, or deleted.
-  - Role API:
-    - `GET/POST /api/v1/nest/roles`
-    - `GET/PATCH/DELETE /api/v1/nest/roles/{role_id}`
-    - Decimal-string permissions with the full uint64 range, lowercase `#RRGGBB` colors, positions 0–1000, hoist/mentionable flags, and desc-position pagination.
-  - Hierarchy:
-    - `MANAGE_ROLES` is required for role mutations.
-    - Non-owner, non-administrator actors must keep the target role and any new position strictly below their highest role position.
-    - The owner and `ADMINISTRATOR` bypass hierarchy.
-  - Resolver (`internal/permissions`):
-    - Owner gets every bit.
-    - Otherwise: default role OR assigned roles; `ADMINISTRATOR` grants all and skips overwrites; then role overwrites; then the member overwrite; deny wins inside a tier.
-    - Role list is cached and invalidated on role mutations; member assignments and overwrites are read per request.
-    - `Authority` exposes highest position and administrator state.
-    - `ViewableChannels` supplies the replay filter.
-  - Enforcement:
-    - Hidden channels are omitted from lists, return `404` from get/message routes, and their events are not delivered.
-    - `SEND_MESSAGES`, `MANAGE_MESSAGES`, and `MENTION_EVERYONE` are resolved per channel.
-    - Room/channel CRUD requires `MANAGE_CHANNELS`; member nickname changes require self or `MANAGE_ROLES`.
-  - Gateway:
-    - `role.create` and `role.update` carry the exact REST `Role`; `role.delete` carries `{role_id}`.
-    - Channel-scoped message events are delivered only to streams with `VIEW_CHANNEL`, checked at live publish and again at replay.
-    - `Member.roles` is hydrated from `member_roles` in REST and member events.
-  - Operator commands (no wire endpoint exists):
-    - `nest member roles <user_id>`
-    - `nest member role add <user_id> <role_id>`
-    - `nest member role remove <user_id> <role_id>`
-    - CLI assignments write `audit_log` rows with a null actor.
-  - Audit rows are written for role create/update/delete and CLI assignment.
-  - Tests cover role store/domain/HTTP CRUD, hierarchy, default protections, full uint64 permissions, resolver matrices, overwrite precedence, cache invalidation, hidden-channel REST behavior, per-channel send/manage/mention, gateway live audience, and replay filtering.
-  - Docs: new `docs/roles.md`; updated members, messages, auth, architecture, gateway, security, deployment, README, PLAN, and this hand-off.
+  - All N01–N07 behavior remains.
+  - Migration `0007_attachments_reactions`: `attachments`, `reactions`, and `pending_file_deletions`.
+  - `internal/attachments`:
+    - Opaque 24-byte base64url storage keys under `data/attachments`; files 0600, directory 0700.
+    - 25 MiB save limit, temp-file write + rename, validated-key open/delete, no client path use.
+    - Filename sanitization to one component; control characters and `.`/`..` rejected.
+    - Content-type allowlist (PNG/JPEG/GIF, MP4/WebM/QuickTime, MPEG/OGG/WAV/MP4 audio, PDF/ZIP/GZIP/text).
+    - Missing/`application/octet-stream` types are sniffed from the first 512 bytes.
+    - PNG/JPEG/GIF dimensions decoded; invalid images rejected.
+    - Metadata insert failure or invalid image removes the stored file.
+  - HTTP:
+    - `POST /api/v1/channels/{channel_id}/attachments` with one `file` part; `VIEW_CHANNEL` + `SEND_MESSAGES`.
+    - 25 MiB limit (`413`), allowlist (`415`), 30 uploads per member per minute (`429`).
+    - `GET /api/v1/attachments/{attachment_id}` with bearer auth; attached files require `VIEW_CHANNEL`, unattached files are uploader-only.
+    - Downloads stream `application/octet-stream` with safe `Content-Disposition`, `private, no-store`, and `nosniff`.
+  - Messages:
+    - `attachment_ids` accepts up to 10 unique uploads by the same member in the same channel, unattached.
+    - Files are linked in the message insert transaction; unavailable IDs roll back the message.
+    - Message JSON hydrates `attachments` and `reactions`; empty content is allowed with attachments.
+    - Nonce replay equality includes the attachment ID set; conflicting sets return `409 nonce_conflict`.
+    - Message delete queues attachment files in `pending_file_deletions`; channel delete queues attached and unattached files.
+  - Reactions:
+    - `PUT`/`DELETE .../reactions/{emoji}/@me`, idempotent `204`.
+    - Percent-decoded UTF-8, 1–64 code points, exact comparison, control characters rejected.
+    - `Message.reactions` has per-emoji `count` and viewer-relative `me`.
+    - `reaction.add`/`reaction.remove` carry the count after the change and are emitted only on actual changes through the channel audience.
+  - Cleanup:
+    - `attachments.CleanupWorker` drains due deletions every 30s with exponential backoff (cap 1h), prunes unattached uploads after 24h, and runs one pass at startup.
+    - Wired into `serve` with explicit shutdown (`<-cleanupDone` after the listener stops).
+  - Tests: storage limits/keys, service validation/dimensions/cleanup, worker drain/retry/prune, store attachments/reactions/queues, domain attachments/reactions, HTTP upload/download/message attachments/reactions/events.
+  - Docs: new `docs/attachments.md`; updated messages/gateway/security/architecture/deployment/README/PLAN and this hand-off.
 - **What is stubbed/broken:**
-  - The pinned protocol has **no role-assignment endpoint**. `Member.roles` is read-only on the wire; N07 uses `nest member role` commands. CLI assignments do **not** emit `member.update`, because the command runs outside the server process.
-  - There is **no channel-overwrite schema or endpoint**. The store and resolver support overwrites, but no HTTP surface exists.
-  - There are **no kick, ban, or timeout endpoints** and no defined `member.remove`/timeout behavior. N07 does not invent them. `users.banned_until` is still enforced by auth for out-of-band bans; `users.timeout_until` is display-only.
-  - `PATCH /api/v1/users/@me` profile updates and `GET /api/v1/users/{user_id}` are still not implemented.
-  - There is no audit-log read endpoint; audit writes are best-effort and do not fail the mutation.
-  - Role mentions are not emitted: the pinned message schema has only user summaries. The `mentionable` flag is stored.
-  - `PublishChannel` resolves each connected user's permission with a 2s timeout per user. Errors fail closed (event skipped). This is O(users) database work per message and needs batching or an audience cache at scale.
-  - The resolver caches the global role list; an out-of-band database edit can leave it stale until the process restarts or a role API mutation invalidates it.
-  - There is no rate limit specific to role CRUD beyond authentication.
-  - Live sessions that already received an event cannot have it recalled after losing access; future events and replay are filtered.
-  - Gateway sequences/resume remain in-memory; a restart rejects resume and resets streams.
-- **Next task:** materialize `plans/08-attachments-reactions.md`, then start N08 task 1. N08 owns upload/download, attachment metadata, message attachments, reactions, and `reaction.*` gateway events.
+  - The pinned contract has **no thumbnail field**. N08 stores image width/height only; no thumbnails.
+  - There is **no standalone reaction-list endpoint**. Reactions appear only in `Message.reactions`.
+  - `Message.reactions[].me` is viewer-specific, but message events are broadcast. Events use the actor's view; reaction events carry `user_id` so clients correct their own `me`. This ambiguity is recorded.
+  - No chunked/resumable uploads. The global transport limit is 26 MiB (25 MiB file + multipart overhead); JSON routes check `Content-Length` against 1 MiB, but a chunked JSON body could reach the transport limit.
+  - Content types are allowlisted and images decoded, but non-image bytes are not deeply inspected; there is no antivirus or external moderation.
+  - Attachment reuse across messages is not supported; no reference counting.
+  - The upload rate limit and cleanup interval are process-local/hardcoded (30/min, 30s).
+  - Deletion retries are unbounded; there is no dead-letter state or metrics.
+  - User deletion has no endpoint; attachment files for that path would need queueing when it lands.
+  - `member.update` on CLI role assignment remains unimplemented from N07.
+  - Kick/ban/timeout and `member.remove` remain blocked by missing protocol endpoints.
+  - `PATCH /users/@me` and `GET /users/{user_id}` remain unimplemented.
+- **Next task:** materialize `plans/09-retention.md`, then start N09 task 1. N09 owns retention settings, `nest_stats.message_count`, async eviction, file cleanup integration, and disk reclamation.
 - **Traps:**
-  - Migration `0006_roles_permissions` seeds the fixed default role ID `role_01ARZ3NDEKTSV4RRFFQ69G5FAV`. Do not create a second `@everyone`; the partial unique index rejects it.
-  - Role permissions are stored as decimal TEXT to preserve the full uint64 range. Use `strconv.FormatUint`/`ParseUint`; never scan them into a signed INTEGER.
-  - `permissions.Set` and `store.Role.Permissions` are `uint64`. Unknown bits survive role JSON and effective sets; `All` is the implemented-bit mask for owner/administrator.
-  - The resolver caches only the role list. Call `Invalidate` after every role mutation (the HTTP handler does this in `publishRoleEvent`). Member role IDs are queried per request, so `nest member role` changes apply without invalidation.
-  - `requireChannelPermission` returns `fiber.ErrNotFound` for hidden channels and `fiber.ErrForbidden` for a missing bit. Do not write a response and return `nil` from a mid-handler helper; that lets the handler continue.
-  - Hidden channels are filtered before pagination. `listChannels` uses `ListAllChannels` and computes `total` from visible rows; do not revert to `ListChannels` pagination without fixing totals.
-  - `updateMessage`/`deleteMessage` check `VIEW_CHANNEL` first, then pass `MANAGE_MESSAGES` so authors can still edit their own messages.
-  - `roleActor` falls back to `permissions.ForUser` only when `s.permissions == nil`. Production always wires the resolver; keep the fallback for minimal test harnesses.
-  - Default role PATCH name/position and DELETE return `409 conflict`; permissions/color/hoist/mentionable are allowed.
-  - Role create with an omitted position uses `MAX(position)+1` capped at 1000. Hierarchy checks happen after the position is known.
-  - `Member.roles` excludes the implicit default role and is hydrated in list/get via `memberRoleIDsForUsers`; keep the nil-to-empty guard in `memberJSON`.
-  - `PublishChannel` validates the channel ID and event name, marshals once, snapshots streams under the hub lock, resolves audiences outside the lock, then appends under the lock. Do not call the resolver while holding `h.mu`.
-  - Channel-scoped `Event.ChannelID` is the replay filter key. `attach` takes the viewable set computed in `Serve`; `nil` means no authorizer (tests/legacy) and disables filtering.
-  - If `ChannelAuthorizer.ViewableChannels` fails during `Serve`, the session closes `1011`. This is fail-closed; do not deliver unfiltered replay.
-  - `publishRoleEvent` invalidates the resolver before publishing. Role events are nest-scoped and use `publishGateway`; message events must use `publishChannelEvent`.
-  - Role list cursors use scope `roles`; member cursors use `members`; channel cursors use `channels[:room]`.
-  - `optionalPermission` rejects JSON null, leading zeros, and values above uint64. The protocol treats permissions as a decimal string.
-  - The HTTP test env wires both `Permissions` and `ChannelAuthorizer` to the same resolver. Gateway unit tests without an authorizer publish channel events to all streams.
-  - `permissions.ForUser` is only the fallback; all production handlers call the resolver through `requirePermission`/`requireChannelPermission`.
-  - The default role baseline is `"3"`. Changing its permissions affects every member immediately on the next request.
-  - CLI role assignment validates `usr_`/`role_` prefixes and role existence, rejects the default role, and writes audit rows. It does not emit gateway events.
+  - Migration `0007_attachments_reactions` adds all three tables. `pending_file_deletions.storage_key` is unique; enqueue uses `ON CONFLICT DO NOTHING`.
+  - Attachment storage keys are 24 random bytes base64url; never expose them. `Attachment.url` is built from the attachment ID.
+  - `Storage.Save` writes to a temp file, enforces `maxBytes+1`, syncs, closes, renames, and chmods 0600. Do not stream directly to the final path.
+  - `Storage.Open/Delete` validate `^[A-Za-z0-9_-]{16,128}$`; keep the G304/G302 suppressions with their justifications.
+  - `Service.Upload` removes the stored file on image-decode or metadata-store failure. Keep cleanup paths.
+  - Image dimensions use stdlib PNG/JPEG/GIF decoders. WebP/AVIF are not in the allowlist.
+  - `sniffContentType` only replaces missing or `application/octet-stream`; it rewinds the multipart file with `Seek(0,0)`.
+  - The upload route is not behind `requireJSON`. `requireJSON` checks `Content-Length` against 1 MiB; the global Fiber body limit is `attachments.MaxBytes + 1 MiB`.
+  - `attachmentTooLarge` reports `max_bytes = attachments.MaxBytes`; the global 413 details also use that value.
+  - Download uses `SendStreamWriter` and closes the file inside the writer. Do not `defer file.Close()` in the handler; the body is written after the handler returns.
+  - `attachmentResponse` has `message_id`/`width`/`height` pointers so they serialize as null.
+  - `store.CreateMessage` now takes `attachmentIDs` and attaches with `UPDATE ... WHERE message_id IS NULL AND uploader_id = ? AND channel_id = ?`; zero rows returns `ErrAttachmentUnavailable` and rolls back.
+  - `hydrateMessages` loads attachments in batch. Mentions are ordered by `rowid` to preserve text order; do not switch back to user ID ordering.
+  - `CreateMessage` fetches `MessageByID` after commit to hydrate author/mentions/attachments; domain then hydrates reactions.
+  - `sameMessage` compares the attachment ID set; a nonce replay with a different set is `409 nonce_conflict`.
+  - `DeleteMessage` selects attachment keys, deletes the message, enqueues keys, and commits in one transaction. `DeleteChannel` selects all channel attachments (attached and unattached) before deleting.
+  - `PruneUnattachedAttachments` queues keys and deletes rows in one transaction; the worker calls it with `now - 24h`.
+  - `DueFileDeletions` compares protocol timestamp strings; tests use a future `now` because message deletes queue with wall-clock `time.Now`.
+  - Reaction target validation calls `GetMessage`, which hydrates reactions; it is extra work but verifies channel/message existence and visibility.
+  - Reaction events are published only when `changed` is true. Counts are read inside the add/remove transaction.
+  - Emoji path handling uses `url.PathUnescape` on Fiber's param; exact strings (including variation selectors) are distinct.
+  - `messageJSON` builds `reactions` from store summaries; `me` is relative to the request principal/actor.
+  - `messageResponse.Attachments` is `[]attachmentResponse`; keep empty arrays non-null.
+  - The HTTP test env constructs attachment storage under `t.TempDir()` and wires `Attachments`; tests using uploads need it.
+  - The cleanup worker is started in `serve`; wait for `cleanupDone` after the listener stops. Do not close the DB before the worker exits.
+  - `attachments.CleanupWorker` has a 30s default interval; `DrainOnce`/`PruneOnce` are exposed for tests.
+  - Upload/download tests use `multipart.Writer` and `SendStreamWriter`; do not replace with `SendFile` (storage keys have no extension).
 - **Commands:**
   - `make check`, `go test -race ./...`, `make spec-check`
   - `make dev`, `make build`, `make test`, `make lint`
+  - `./bin/nest invite create --expires 168h --max-uses 1`
   - `./bin/nest member roles <user_id>`
   - `./bin/nest member role add <user_id> <role_id>`
-  - `./bin/nest member role remove <user_id> <role_id>`
-  - `./bin/nest invite create --expires 168h --max-uses 1`
   - `curl -fsS localhost:8080/healthz`, `/readyz`, `/api/v1/nest`, `/.well-known/huginn`
-  - Role/member/message endpoints require a bearer token; use the auth flow or HTTP tests.
+  - Upload requires bearer auth and multipart: `curl -H "Authorization: Bearer $TOKEN" -F file=@photo.png .../attachments`
   - `docker build -t huginn-nest:dev .`
   - `HUGINN_PUBLISH_PORT=8080 docker compose up -d --build`
-  - `git log --oneline` to inspect N01–N07 commits.
+  - `git log --oneline` to inspect N01–N08 commits.
 - **Open questions / protocol gaps:**
-  - Role assignment needs a REST/gateway surface before CLI assignment can publish `member.update`.
-  - Channel overwrite management needs a schema/endpoint. The resolver is ready for it.
-  - Kick/ban/timeout and `member.remove` need protocol definitions, including member-list behavior and timeout enforcement.
-  - Should role assignment or role CRUD be audited through a future audit API? The internal table is ready.
-  - Role mentions need a payload/field in the pinned message schema; the server stores the `mentionable` flag but emits only user mentions.
-  - `PATCH /users/@me` and `GET /users/{user_id}` are still unimplemented.
-  - Should `PublishChannel` batch audience resolution or cache per-user role sets?
-  - Read-state/unread and typing triggers remain missing.
+  - Thumbnails need a schema field and generation policy.
+  - A standalone reaction list endpoint would help large reaction sets; the current contract only aggregates.
+  - The `me` field in broadcast message events needs a protocol clarification.
+  - Chunked/resumable uploads and per-nest storage quotas are future work.
+  - Should uploads be scanned or type-verified more deeply? Current policy is allowlist + image decode.
+  - Cleanup interval/retry policy and metrics should become configurable in N09/N13.
+  - Attachment reuse/reference counting and object storage are out of scope for v1.
+  - N09 must integrate retention eviction with the attachment deletion queue and `nest_stats`.
+  - Read-state/unread, typing triggers, role mentions, and user profile endpoints remain missing.
   - Gateway sequence/resume persistence, trusted proxy config, and audit retention remain open.
-  - Remaining earlier gaps: attachments/reactions N08, retention N09, voice N10, video N11, Lua N12.
+  - Remaining earlier gaps: retention N09, voice N10, video N11, Lua N12, hardening N13.
 
 ## Current state
 
 | Item | State |
 |---|---|
-| Git repository | initialized; N07 is pushed to `origin/main` |
+| Git repository | initialized; N07 pushed; N08 commits local until this session is pushed |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
-| SQLite schema | `0001_init`, `0002_auth`, `0003_rooms_channels`, `0004_messages`, `0005_invites_members`, `0006_roles_permissions` |
+| SQLite schema | `0001_init` … `0007_attachments_reactions` |
 | Protocol snapshot | `1.0.0-rc.1`, manifest verified |
 | Meta endpoints | normative well-known, nest info, health, readiness |
 | Auth | challenge/register/verify/refresh/logout, bearer, rate limits, audit, open/invite/closed registration |
 | Owner + permissions | first user owner; default `@everyone` role; resolver, hierarchy, overwrites |
 | Rooms and channels | CRUD, ordering, cursor pagination, default bootstrap, hidden-channel filtering |
-| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence, message/member/role dispatches, channel audience filtering |
-| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, before/after/around, channel-scoped events |
+| Gateway | `/gateway/v1`, HELLO/IDENTIFY/READY, heartbeat, resume, presence, message/member/role/reaction dispatches, channel audience filtering |
+| Messages | CRUD, nonce idempotency, slowmode, embeds, mentions, attachments, reactions, before/after/around |
 | Invites | hashed codes, expiry, uses, revocation, CLI operator commands, invite-only registration |
 | Members | list/get/nickname update, role hydration, join-time ordering, gateway add/update |
 | Roles | default role, CRUD, hierarchy, pagination, gateway create/update/delete, operator assignment |
+| Attachments | 25 MiB uploads, opaque storage, authenticated download, message attachment IDs, cleanup worker |
+| Reactions | add/remove, counts/me, exact emoji keys, `reaction.*` events |
 | Audit | internal `audit_log`; no HTTP surface |
 | Moderation | kick/ban/timeout surface blocked by protocol; `banned_until` enforced in auth |
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N07 run `48175237634` passed on `main` |
-| Completed chunks | N01, N02, N03, N04, N05, N06, N07 (normative scope) |
-| Next chunk file | `plans/08-attachments-reactions.md` not materialized |
+| CI | workflow present; N07 run `48175237634` passed; N08 pending |
+| Completed chunks | N01–N08 |
+| Next chunk file | `plans/09-retention.md` not materialized |
 
 ## Session log
+
+### 2026-12-09 — N08 attachments and reactions
+- Added migration `0007_attachments_reactions` with attachments, reactions, and the pending file-deletion queue.
+- Added `internal/attachments` opaque storage, upload validation (filename/type/size/dimensions), and the retry/prune cleanup worker.
+- Added multipart upload and authenticated streaming download, body-limit changes, and the upload rate limit.
+- Added message `attachment_ids`, transactional linking, nonce-replay equality, hydration, and delete/channel-delete file queueing.
+- Added reaction add/remove, exact emoji validation, message reaction summaries with `me`, and `reaction.add`/`reaction.remove` channel events.
+- Added storage/service/worker/store/domain/HTTP tests and `docs/attachments.md`; updated messages/gateway/security/architecture/deployment/README/PLAN.
+- Commits: `d864602` attachments schema/storage, `6eb2dc4` upload/download, `655541d` message attachments, `b12add7` reactions, plus this docs/hand-off commit.
 
 ### 2026-12-08 — N07 roles and permissions
 - Added migration `0006_roles_permissions` with roles, the seeded `@everyone` role, member roles, channel overwrites, and `audit_log`.

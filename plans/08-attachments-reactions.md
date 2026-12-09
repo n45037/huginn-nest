@@ -1,6 +1,6 @@
 # N08 — Attachments and reactions
 
-Status: in progress
+Status: complete
 Goal: add attachment upload/download with a safe on-disk store, attach uploaded
 files to messages, aggregate and mutate reactions, emit `reaction.*` gateway
 events, and drain attachment file deletions through a retry queue.
@@ -64,7 +64,7 @@ the Attachments/Reactions operations in `spec/openapi/nest.v1.yaml`,
   - Emit `reaction.add`/`reaction.remove` with `{channel_id,message_id,user_id,emoji,count}` on actual changes through the channel audience.
   - Tests: add/remove/idempotency, counts and `me`, multiple users, hidden/unknown, emoji validation, gateway events, no event on no-op, cascade on message delete.
 
-- [ ] **Task 5 — Docs, verification, and hand-off.**
+- [x] **Task 5 — Docs, verification, and hand-off.**
   - Add `docs/attachments.md`; update messages/gateway/security/architecture/deployment/README/PLAN/PROGRESS.
   - Run `make check`, `go test -race ./...`, `make spec-check`, `git diff --check`, Docker build/start, and a real-binary smoke test covering upload, attach, download, reactions, events, and cleanup.
   - Stop at the N08 boundary.
@@ -92,9 +92,14 @@ git diff --check
 docker build -t huginn-nest:dev .
 ```
 
-Results on 2026-12-08:
+Results on 2026-12-09:
 
-- Pending.
+- `make check`: green (vet, golangci-lint 0 issues, tests, build).
+- `go test -race ./...`: green.
+- `make spec-check`: contract check passed, manifest verified.
+- `git diff --check`: clean.
+- Docker image built; container health became `healthy`.
+- Real-binary smoke test: register owner/member → upload PNG (dimensions, `message_id: null`, URL) → unattached uploader-only download → member upload → message with empty content + `attachment_ids` → foreign attachment `400` → member attached download `200` → gateway `reaction.add`/`reaction.remove` with counts → `me` in message JSON → default-role view removal hides the attachment (`404`) → restore → message delete queues one file (`pending=1`, two files on disk) → restart drains the queue (`pending=0`, one remaining unattached file).
 
 ## Stop rule
 
