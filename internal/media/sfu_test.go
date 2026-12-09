@@ -28,6 +28,8 @@ import (
 	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
+
+	"github.com/huginn/huginn-nest/internal/permissions"
 )
 
 const sfuTestTimeout = 20 * time.Second
@@ -989,6 +991,17 @@ func waitForVideoMarker(t *testing.T, sender *headlessPeer, target map[string]*w
 	return receivedVideo{}
 }
 
+func assertNoVideo(t *testing.T, sender *headlessPeer, target map[string]*webrtc.TrackLocalStaticRTP, receiver *headlessPeer) {
+	t.Helper()
+	receiver.drainVideo()
+	sender.writeVideo(target, 10)
+	select {
+	case video := <-receiver.gotVideo:
+		t.Fatalf("%s received video from %s while forwarding was disabled: %+v", receiver.userID, sender.userID, video)
+	case <-time.After(700 * time.Millisecond):
+	}
+}
+
 func TestSFUVideoCameraForwarding(t *testing.T) {
 	env := newSFUTestEnv(t)
 	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
@@ -1240,5 +1253,142 @@ func TestRequestKeyframeRateLimit(t *testing.T) {
 	sf.requestKeyframe(source, layer)
 	if !source.lastPLI.After(first) {
 		t.Fatal("keyframe request after the window was suppressed")
+	}
+}
+
+func setResolve(t *testing.T, env *testEnv, fn func(userID string) permissions.Set) {
+	t.Helper()
+	env.auth.mu.Lock()
+	defer env.auth.mu.Unlock()
+	if fn == nil {
+		env.auth.resolve = nil
+		return
+	}
+	env.auth.resolve = func(userID string, _ bool, _ string) (permissions.Set, error) {
+		return fn(userID), nil
+	}
+}
+
+func TestSFUVideoRequiresStreamPermission(t *testing.T) {
+	env := newSFUTestEnv(t)
+	setResolve(t, env, func(userID string) permissions.Set {
+		if userID == testUserA {
+			return permissions.All &^ permissions.Stream
+		}
+		return permissions.All
+	})
+
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+
+	waitForRTP(t, alice, bob)
+	assertNoVideo(t, alice, alice.camera, bob)
+}
+
+func TestSFUVideoStreamLossStopsForwardingAndClearsState(t *testing.T) {
+	env := newSFUTestEnv(t)
+	ctx := context.Background()
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	watch := true
+	stream := true
+	if _, err := env.service.Update(ctx, testUserA, false, testVoice1, UpdateRequest{SelfVideo: &watch, SelfStream: &stream}); err != nil {
+		t.Fatalf("set video flags: %v", err)
+	}
+
+	setResolve(t, env, func(userID string) permissions.Set {
+		if userID == testUserA {
+			return permissions.All &^ permissions.Stream
+		}
+		return permissions.All
+	})
+	env.service.Reconcile(ctx)
+
+	assertNoVideo(t, alice, alice.camera, bob)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		found := false
+		for _, event := range env.publisher.snapshot() {
+			if event.event != EventVoiceState {
+				continue
+			}
+			state, ok := event.data.(VoiceState)
+			if ok && state.UserID == testUserA && state.ChannelID != nil && !state.SelfVideo && !state.SelfStream {
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no voice.state clearing self_video/self_stream")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	setResolve(t, env, nil)
+	env.service.Reconcile(ctx)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+}
+
+func TestSFUVideoIgnoresAudioMuteAndDeafen(t *testing.T) {
+	env := newSFUTestEnv(t)
+	ctx := context.Background()
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	selfDeaf := true
+	if _, err := env.service.Update(ctx, testUserB, false, testVoice1, UpdateRequest{SelfDeaf: &selfDeaf}); err != nil {
+		t.Fatalf("self deafen: %v", err)
+	}
+	assertNoRTP(t, alice, bob)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	selfDeaf = false
+	if _, err := env.service.Update(ctx, testUserB, false, testVoice1, UpdateRequest{SelfDeaf: &selfDeaf}); err != nil {
+		t.Fatalf("self undeafen: %v", err)
+	}
+	serverDeaf := true
+	if _, err := env.service.Moderate(ctx, testUserB, true, testVoice1, testUserB, ModerationRequest{ServerDeaf: &serverDeaf}); err != nil {
+		t.Fatalf("server deafen: %v", err)
+	}
+	assertNoRTP(t, alice, bob)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	serverMute := true
+	if _, err := env.service.Moderate(ctx, testUserB, true, testVoice1, testUserA, ModerationRequest{ServerMute: &serverMute}); err != nil {
+		t.Fatalf("server mute: %v", err)
+	}
+	assertNoRTP(t, alice, bob)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+}
+
+func TestSFUVideoShutdownCleansSFU(t *testing.T) {
+	env := newSFUTestEnv(t)
+	alice := newHeadlessPeerWithVideo(t, env, testUserA, testFamily1, testVoice1, videoOptions{camera: true, screen: true})
+	alice.waitConnected(t)
+	bob := newHeadlessPeer(t, env, testUserB, testFamily1, testVoice1)
+	bob.waitConnected(t)
+	waitForVideoMarker(t, alice, alice.camera, bob, byte(videoLayerRank("q")))
+
+	env.service.Shutdown(context.Background())
+
+	env.service.sfu.mu.Lock()
+	participants := len(env.service.sfu.participants)
+	channels := len(env.service.sfu.channels)
+	env.service.sfu.mu.Unlock()
+	if participants != 0 || channels != 0 {
+		t.Fatalf("after shutdown participants=%d channels=%d, want 0/0", participants, channels)
 	}
 }

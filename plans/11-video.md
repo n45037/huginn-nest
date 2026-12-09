@@ -108,7 +108,7 @@ Read first: `AGENTS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`, this file,
     per-subscriber independence across two subscribers, PLI rate limiting, and
     continuity of sequence numbers and timestamps across a switch.
 
-- [ ] **Task 4 — STREAM permission and lifecycle enforcement for video.**
+- [x] **Task 4 — STREAM permission and lifecycle enforcement for video.**
   - Publish the effective `STREAM` bit into the SFU participant flags; gate
     forwarding at packet time so a live permission loss stops video at once.
   - On lost `STREAM`, clear the member's `self_video`/`self_stream` state and
