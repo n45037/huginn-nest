@@ -7,7 +7,7 @@ Updated: 2026-12-09 by OpenCode (N08 attachments and reactions)
 - **Last session:** 2026-12-09 — completed N08 end to end.
 - **Current chunk:** N08 — Attachments and reactions. **Status: complete.** Do not start N09 until a new session is instructed.
 - **Next chunk:** N09 — Message retention and disk management. Its file `plans/09-retention.md` is not materialized yet; materialize it from the master plan before coding.
-- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered upload, attach, download, reactions, gateway events, hidden access, and restart cleanup. CI has not run for the N08 commits yet.
+- **Build/test:** `make check` is green (go vet, golangci-lint v2.15.0 with 0 issues, `go test ./...`, build). `go test -race ./...` is green. `make spec-check` passes. The Docker image builds and a container starts healthy. A real-binary smoke test covered upload, attach, download, reactions, gateway events, hidden access, and restart cleanup. CI run `48258836682` passed on `main` for the N08 push.
 - **What works:**
   - All N01–N07 behavior remains.
   - Migration `0007_attachments_reactions`: `attachments`, `reactions`, and `pending_file_deletions`.
@@ -110,7 +110,7 @@ Updated: 2026-12-09 by OpenCode (N08 attachments and reactions)
 
 | Item | State |
 |---|---|
-| Git repository | initialized; N07 pushed; N08 commits local until this session is pushed |
+| Git repository | initialized; N08 is pushed to `origin/main` |
 | Go module | `github.com/huginn/huginn-nest` |
 | Fiber app | working |
 | SQLite schema | `0001_init` … `0007_attachments_reactions` |
@@ -131,7 +131,7 @@ Updated: 2026-12-09 by OpenCode (N08 attachments and reactions)
 | Nest identity key | `data/nest_ed25519.key`, 0600 |
 | Auth signing key | `data/auth_ed25519.key`, 0600 |
 | Docker image | working (non-root, health check) |
-| CI | workflow present; N07 run `48175237634` passed; N08 pending |
+| CI | workflow present; N08 run `48258836682` passed on `main` |
 | Completed chunks | N01–N08 |
 | Next chunk file | `plans/09-retention.md` not materialized |
 
@@ -144,7 +144,7 @@ Updated: 2026-12-09 by OpenCode (N08 attachments and reactions)
 - Added message `attachment_ids`, transactional linking, nonce-replay equality, hydration, and delete/channel-delete file queueing.
 - Added reaction add/remove, exact emoji validation, message reaction summaries with `me`, and `reaction.add`/`reaction.remove` channel events.
 - Added storage/service/worker/store/domain/HTTP tests and `docs/attachments.md`; updated messages/gateway/security/architecture/deployment/README/PLAN.
-- Commits: `d864602` attachments schema/storage, `6eb2dc4` upload/download, `655541d` message attachments, `b12add7` reactions, plus this docs/hand-off commit.
+- Commits: `d864602` attachments schema/storage, `6eb2dc4` upload/download, `655541d` message attachments, `b12add7` reactions, `3fae7d1` docs/hand-off, plus this CI note. CI run `48258836682` passed.
 
 ### 2026-12-08 — N07 roles and permissions
 - Added migration `0006_roles_permissions` with roles, the seeded `@everyone` role, member roles, channel overwrites, and `audit_log`.
